@@ -192,19 +192,56 @@ class UpdateService {
         savePath: savePath,
         onCompleted: (path) async {
           if (dialogContext.mounted) Navigator.pop(dialogContext);
-          try {
-            await installApkFile(path);
-          } catch (e) {
-            messenger.showSnackBar(
-              SnackBar(
-                content: Text('安装失败，请检查「安装未知应用」权限: $e'),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
+          await _launchInstaller(context, messenger, path);
         },
       ),
     );
+  }
+
+  /// 下载完成后确认「安装未知应用」授权，再调起系统安装器。
+  static Future<void> _launchInstaller(
+    BuildContext context,
+    ScaffoldMessengerState messenger,
+    String path,
+  ) async {
+    if (!await canRequestPackageInstalls()) {
+      if (!context.mounted) return;
+      final goSettings = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('需要允许安装应用'),
+          content: const Text(
+            '系统当前不允许 Book 安装应用。请在设置中开启「允许安装未知应用」，回到本页后再点一次「立即更新」。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('去设置'),
+            ),
+          ],
+        ),
+      );
+      if (goSettings == true) {
+        try {
+          await openInstallPermissionSettings();
+        } on ApkInstallException catch (error) {
+          messenger.showSnackBar(SnackBar(content: Text(error.message)));
+        }
+      }
+      return;
+    }
+
+    try {
+      await installApkFile(path);
+    } on ApkInstallException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text('调起安装失败: $error')));
+    }
   }
 }
 
@@ -218,7 +255,7 @@ class _DownloadProgressDialog extends StatefulWidget {
 
   final String url;
   final String savePath;
-  final ValueChanged<String> onCompleted;
+  final Future<void> Function(String path) onCompleted;
 
   @override
   State<_DownloadProgressDialog> createState() =>
@@ -263,7 +300,7 @@ class _DownloadProgressDialogState extends State<_DownloadProgressDialog> {
         },
       );
       if (!mounted) return;
-      widget.onCompleted(widget.savePath);
+      await widget.onCompleted(widget.savePath);
     } catch (e) {
       if (!mounted) return;
       setState(() {

@@ -291,18 +291,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
             child: Align(
               alignment: Alignment.centerRight,
               child: ElevatedButton(
-                onPressed: () async {
-                  final nav = Navigator.of(context);
-                  final route = ModalRoute.of(context);
-                  await UpdateService.startDownload(
-                    context,
-                    widget.downloadUrl,
-                    version,
-                  );
-                  if (route != null && nav.mounted) {
-                    nav.removeRoute(route);
-                  }
-                },
+                onPressed: () => UpdateService.startDownload(
+                  context,
+                  widget.downloadUrl,
+                  version,
+                ),
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.xxl,
