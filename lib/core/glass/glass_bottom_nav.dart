@@ -86,21 +86,22 @@ class _GlassBottomNavState extends State<GlassBottomNav>
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final glassSpec =
         widget.spec ??
         GlassSpec.of(context).copyWith(
           blurSigma: 30,
           vibrancy: 1.5,
-          // 表面是整块亮白面；灰底上 253 vs 243 的亮度差不足以立住轮廓，
-          // 所以留一层很轻的投影。描边交给 shader 的细边（四周均匀），
-          // 不用 painter 那条「左上透明→右下变黑」的斜向渐变边。
+          // 表面是整块亮面（暗色下是一块比页面略亮的深灰面）。
+          // 浅色下灰底与胶囊只差 10 级，需要一层很轻的投影立住轮廓；
+          // 暗色下投影看不见，直接去掉。描边交给 shader 的细边。
           tintOpacity: 0,
           highlightOpacity: 0,
           borderOpacity: 0,
-          shadowOpacity: 0.10,
+          shadowOpacity: dark ? 0 : 0.10,
           shadowBlur: 22,
           shadowOffset: const Offset(0, 8),
-          ambientShadowOpacity: 0.04,
+          ambientShadowOpacity: dark ? 0 : 0.04,
           innerShadowOpacity: 0,
           innerShadowSigma: 4,
           sheenOpacity: 0,
@@ -143,20 +144,19 @@ class _GlassBottomNavState extends State<GlassBottomNav>
                     spec: glassSpec,
                     // 对齐 FlClash：整条底栏交给 shader 折射背景，而不是只做模糊。
                     // shader 只做折射/霜化/色散，表面质感仍由 spec 的前景层负责。
-                    optics: const GlassOptics(
+                    optics: GlassOptics(
                       bevel: 18,
                       refraction: 12,
                       dispersion: 0,
                       frost: 14,
-                      // 内部抬到接近纯白：FlClash 的 dock 比页面底色亮 13 级，
-                      // 我们底色本来就浅，只能靠高不透明度的白去凑。
-                      tint: Colors.white,
-                      tintOpacity: 0.85,
+                      // 暗色下换成比页面略亮的深灰（对齐 FlClash：胶囊比页面亮
+                      // 约 31 级），并改用亮细边；浅色下是白色 + 暗细边。
+                      tint: dark ? const Color(0xFF313238) : Colors.white,
+                      tintOpacity: dark ? 0.93 : 0.85,
                       topLight: 0,
                       bottomLight: 0,
-                      hairlineLight: 0,
-                      // 四周均匀的细边（底部略重），替代左右不对称的渐变描边。
-                      hairlineDark: 0.05,
+                      hairlineLight: dark ? 0.05 : 0,
+                      hairlineDark: dark ? 0 : 0.05,
                       innerShadow: 0,
                     ),
                     // 必须是高度的一半：给 999 会被 Skia 按 x/y 分别缩放成椭圆角，
@@ -244,6 +244,7 @@ class _SlidingLensState extends State<_SlidingLens>
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return LayoutBuilder(
       builder: (context, constraints) {
         final cell = constraints.maxWidth / widget.count;
@@ -278,11 +279,13 @@ class _SlidingLensState extends State<_SlidingLens>
                                 GlassBottomNav._barPadding * 2) /
                             2,
                       ),
-                      // 上略亮、下略暗的灰片，选中色仍交给图标和文字。
-                      gradient: const LinearGradient(
+                      // 上略亮、下略暗的灰片；暗色下换成比胶囊略亮的深灰。
+                      gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0xFFEAEAEC), Color(0xFFE0E0E4)],
+                        colors: dark
+                            ? const [Color(0xFF3E3F44), Color(0xFF3A3B40)]
+                            : const [Color(0xFFEAEAEC), Color(0xFFE0E0E4)],
                       ),
                     ),
                   ),
