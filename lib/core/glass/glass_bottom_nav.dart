@@ -62,10 +62,13 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
           vibrancy: 1.45,
           tintOpacity: 0.46,
           highlightOpacity: 0.68,
+          borderOpacity: 0,
           shadowOpacity: 0.16,
           shadowBlur: 32,
           shadowOffset: const Offset(0, 12),
           ambientShadowOpacity: 0.07,
+          innerShadowOpacity: 0,
+          innerShadowSigma: 3,
         );
 
     return SafeArea(
@@ -136,8 +139,8 @@ class _SlidingLens extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 380),
             curve: Curves.easeOutQuart,
-            width: cell - 6,
-            height: GlassBottomNav._barHeight - GlassBottomNav._barPadding * 2,
+            width: cell - 20,
+            height: GlassBottomNav._barHeight - GlassBottomNav._barPadding * 2 - 14,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               // 中性玻璃药丸：只负责反光与厚度，选中色交给图标和文字。
@@ -145,26 +148,10 @@ class _SlidingLens extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.white.withValues(alpha: 0.62),
-                  Colors.white.withValues(alpha: 0.24),
+                  Colors.white.withValues(alpha: 0.34),
+                  Colors.white.withValues(alpha: 0.10),
                 ],
               ),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.65),
-                width: 0.8,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.35),
-                  blurRadius: 10,
-                  offset: const Offset(0, -1),
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
             ),
           ),
         );

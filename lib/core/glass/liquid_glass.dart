@@ -309,10 +309,10 @@ class _GlassEdgePainter extends CustomPainter {
       canvas.drawRRect(rrect, dark);
     }
 
-    // 内阴影：向内发散的暗部，模拟玻璃内壁的厚度。
+    // 内阴影：只贴着一圈极淡的暗部，模拟玻璃内壁的厚度。
     final inner = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
+      ..strokeWidth = 3
       ..color = Colors.black.withValues(
         alpha: (innerShadowOpacity + GlassMotion.pressInnerShadowDelta * progress)
             .clamp(0.0, 1.0),
@@ -338,31 +338,6 @@ class _GlassEdgePainter extends CustomPainter {
         [0.0, 0.55, 1.0],
       );
     canvas.drawRRect(rrect, rim);
-
-    // 顶部一道更细更亮的边：玻璃上沿的镜面反光。
-    final topArc = Path()
-      ..addRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTWH(0, 0, size.width, size.height * 0.5),
-          topLeft: radius.topLeft,
-          topRight: radius.topRight,
-        ),
-      );
-    final topGlow = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..shader = ui.Gradient.linear(
-        Offset(size.width * 0.12, 0),
-        Offset(size.width * 0.88, size.height * 0.55),
-        [
-          Colors.white.withValues(alpha: highlightOpacity * 0.9),
-          Colors.white.withValues(alpha: 0),
-        ],
-      );
-    canvas.save();
-    canvas.clipPath(topArc);
-    canvas.drawRRect(rrect, topGlow);
-    canvas.restore();
   }
 
   @override
