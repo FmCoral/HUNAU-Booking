@@ -1,6 +1,7 @@
 package com.fmcoral.booking
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,39 +13,26 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private val apkMime = "application/vnd.android.package-archive"
+
+    // MIUI / 部分 OEM 的安装器需要显式授权才能读取 FileProvider 内容。
+    private val installerPackages = listOf(
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.miui.packageinstaller"
+    )
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        // 应用内更新：安装未知来源授权查询、跳转设置、调起系统安装器。
+        // 应用内更新：跳转安装未知应用设置、调起系统安装器。
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.fmcoral.booking/installer"
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "canRequestPackageInstalls" -> {
-                    val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        packageManager.canRequestPackageInstalls()
-                    } else {
-                        true
-                    }
-                    result.success(allowed)
-                }
-
                 "openInstallSettings" -> {
-                    try {
-                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:$packageName")
-                            )
-                        } else {
-                            Intent(Settings.ACTION_SECURITY_SETTINGS)
-                        }
-                        startActivity(intent)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("settings_failed", e.message ?: "无法打开安装设置", null)
-                    }
+                    result.success(openInstallSettings())
                 }
 
                 "installApk" -> {
@@ -59,27 +47,111 @@ class MainActivity : FlutterActivity() {
                         return@setMethodCallHandler
                     }
                     try {
-                        val uri: Uri = FileProvider.getUriForFile(
+                        val uri = FileProvider.getUriForFile(
                             this,
                             "$packageName.fileProvider",
                             file
                         )
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (startInstall(uri)) {
+                            result.success(true)
+                        } else if (!canInstallPackages()) {
+                            // 没有安装未知应用的授权，交给 Dart 侧引导去设置。
+                            result.error("need_permission", "系统未允许 Book 安装应用", null)
+                        } else {
+                            result.error("no_installer", "没有可用的安装程序", null)
                         }
-                        startActivity(intent)
-                        result.success(true)
-                    } catch (e: ActivityNotFoundException) {
-                        result.error("no_installer", "没有可用的安装程序", null)
                     } catch (e: Exception) {
-                        result.error("install_failed", e.message ?: "调起安装失败", null)
+                        if (!canInstallPackages()) {
+                            result.error("need_permission", "系统未允许 Book 安装应用", null)
+                        } else {
+                            result.error("install_failed", e.message ?: "调起安装失败", null)
+                        }
                     }
                 }
 
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun canInstallPackages(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    /// 依次尝试 VIEW 与已废弃的 INSTALL_PACKAGE，兼容老版本与 MIUI 安装器。
+    private fun startInstall(uri: Uri): Boolean {
+        for (pkg in installerPackages) {
+            try {
+                grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+            }
+        }
+
+        val candidates = listOf(buildViewIntent(uri), buildLegacyIntent(uri))
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: ActivityNotFoundException) {
+            } catch (_: SecurityException) {
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    private fun buildViewIntent(uri: Uri): Intent {
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, apkMime)
+            clipData = ClipData.newRawUri("apk", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buildLegacyIntent(uri: Uri): Intent {
+        return Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            data = uri
+            clipData = ClipData.newRawUri("apk", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, packageName)
+        }
+    }
+
+    /// 打开「安装未知应用」授权页；MIUI 上标准入口可能不可用，逐级回退。
+    private fun openInstallSettings(): Boolean {
+        val candidates = mutableListOf<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            candidates.add(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        }
+        candidates.add(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")
+            )
+        )
+        candidates.add(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        candidates.add(Intent(Settings.ACTION_SETTINGS))
+
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
     }
 }

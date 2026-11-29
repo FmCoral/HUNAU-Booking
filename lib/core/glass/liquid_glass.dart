@@ -6,11 +6,12 @@ import 'glass_tokens.dart';
 
 /// 液态玻璃容器。
 ///
-/// 渲染顺序与上游一致：模糊背景 → 底色 → 对角光晕 → 内阴影与描边 → 外阴影；
-/// 可点时叠加按压缩放与光影增强。
+/// 渲染顺序：背景「模糊 + 增饱和提亮」→ 上亮下暗的渐变填充 → 对角光晕 →
+/// 内阴影 / 亮暗双描边 → 外阴影；可点击时叠加按压缩放与光影增强。
 ///
-/// 注意：Flutter 的 [BackdropFilter] 只能模糊，无法像 Backdrop 库那样做真实折射，
-/// 折射感由描边、内阴影与光晕近似，参数含义见 docs/skills/liquid-glass/。
+/// Flutter 的 [BackdropFilter] 只能对背后内容做图像处理，无法像 iOS / Backdrop
+/// 那样做真实折射，因此质感主要靠 vibrancy、渐变填充和双描边撑起来，
+/// 参数含义见 docs/skills/liquid-glass/。
 class LiquidGlass extends StatefulWidget {
   const LiquidGlass({
     super.key,
@@ -88,23 +89,34 @@ class _LiquidGlassState extends State<LiquidGlass>
         final p = Curves.easeOutCubic.transform(_press.value);
         return Transform.scale(
           scale: 1 - (1 - widget.pressedScale) * p,
-          child: _buildGlass(context, spec, p),
+          child: _buildGlass(spec, p),
         );
       },
     );
   }
 
-  Widget _buildGlass(BuildContext context, GlassSpec spec, double p) {
+  Widget _buildGlass(GlassSpec spec, double p) {
     final radius = widget.borderRadius;
     final tint = widget.tint ?? spec.tint;
     final tintOpacity = widget.tintOpacity ?? spec.tintOpacity;
+    final fillOpacity = tintOpacity;
 
     Widget body = Stack(
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: ColoredBox(
-              color: tint.withValues(alpha: tintOpacity),
+            child: DecoratedBox(
+              // 上亮下暗：模拟玻璃边缘更厚、中心更透的厚度感。
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    tint.withValues(alpha: fillOpacity),
+                    tint.withValues(alpha: fillOpacity * 0.52),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -121,8 +133,8 @@ class _LiquidGlassState extends State<LiquidGlass>
             child: CustomPaint(
               painter: _GlassEdgePainter(
                 radius: radius,
-                borderOpacity: spec.borderOpacity,
                 highlightOpacity: spec.highlightOpacity,
+                borderOpacity: spec.borderOpacity,
                 innerShadowOpacity: spec.innerShadowOpacity,
                 innerShadowSigma: spec.innerShadowSigma,
                 progress: p,
@@ -135,13 +147,7 @@ class _LiquidGlassState extends State<LiquidGlass>
     );
 
     if (widget.enableBlur) {
-      body = BackdropFilter(
-        filter: ui.ImageFilter.blur(
-          sigmaX: spec.blurSigma,
-          sigmaY: spec.blurSigma,
-        ),
-        child: body,
-      );
+      body = BackdropFilter(filter: _backdropFilter(spec), child: body);
     }
 
     Widget glass = ClipRRect(borderRadius: radius, child: body);
@@ -178,6 +184,11 @@ class _LiquidGlassState extends State<LiquidGlass>
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
+              color: Colors.black.withValues(alpha: spec.ambientShadowOpacity),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+            BoxShadow(
               color: Colors.black.withValues(
                 alpha: spec.shadowOpacity + GlassMotion.pressShadowDelta * p,
               ),
@@ -188,6 +199,21 @@ class _LiquidGlassState extends State<LiquidGlass>
         ),
         child: glass,
       ),
+    );
+  }
+
+  /// 背景处理：模糊 + 提饱和/提亮，对应 iOS 玻璃的 vibrancy。
+  ui.ImageFilter _backdropFilter(GlassSpec spec) {
+    final blur = ui.ImageFilter.blur(
+      sigmaX: spec.blurSigma,
+      sigmaY: spec.blurSigma,
+    );
+    if (spec.vibrancy == 1.0 && spec.brightness == 0) return blur;
+    return ui.ImageFilter.compose(
+      outer: ColorFilter.matrix(
+        _vibrancyMatrix(spec.vibrancy, spec.brightness),
+      ),
+      inner: blur,
     );
   }
 
@@ -227,20 +253,35 @@ class _LiquidGlassState extends State<LiquidGlass>
   }
 }
 
-/// 内阴影 + 高光描边。上游是独立的效果层，这里用一次 CustomPaint 近似。
+/// 饱和度矩阵：s 为增益，offset 为亮度偏移（-1~1）。
+List<double> _vibrancyMatrix(double s, double offset) {
+  const lr = 0.213, lg = 0.715, lb = 0.072;
+  final r = (1 - s) * lr;
+  final g = (1 - s) * lg;
+  final b = (1 - s) * lb;
+  final o = offset * 255;
+  return <double>[
+    r + s, g, b, 0, o, //
+    r, g + s, b, 0, o, //
+    r, g, b + s, 0, o, //
+    0, 0, 0, 1, 0, //
+  ];
+}
+
+/// 内阴影 + 亮暗双描边。上游是独立的效果层，这里用一次 CustomPaint 近似。
 class _GlassEdgePainter extends CustomPainter {
   const _GlassEdgePainter({
     required this.radius,
-    required this.borderOpacity,
     required this.highlightOpacity,
+    required this.borderOpacity,
     required this.innerShadowOpacity,
     required this.innerShadowSigma,
     required this.progress,
   });
 
   final BorderRadius radius;
-  final double borderOpacity;
   final double highlightOpacity;
+  final double borderOpacity;
   final double innerShadowOpacity;
   final double innerShadowSigma;
   final double progress;
@@ -249,10 +290,29 @@ class _GlassEdgePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rrect = radius.toRRect(Offset.zero & size).deflate(0.5);
+    final center = rrect.center;
 
+    // 右下背光的暗描边：浅色背景上勾出玻璃轮廓。
+    if (borderOpacity > 0) {
+      final dark = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = ui.Gradient.linear(
+          rrect.outerRect.topLeft,
+          rrect.outerRect.bottomRight,
+          [
+            Colors.white.withValues(alpha: 0),
+            Colors.black.withValues(alpha: borderOpacity),
+          ],
+          [0.45, 1.0],
+        );
+      canvas.drawRRect(rrect, dark);
+    }
+
+    // 内阴影：向内发散的暗部，模拟玻璃内壁的厚度。
     final inner = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 8
       ..color = Colors.black.withValues(
         alpha: (innerShadowOpacity + GlassMotion.pressInnerShadowDelta * progress)
             .clamp(0.0, 1.0),
@@ -260,38 +320,57 @@ class _GlassEdgePainter extends CustomPainter {
       ..maskFilter = MaskFilter.blur(BlurStyle.inner, innerShadowSigma);
     canvas.drawRRect(rrect, inner);
 
-    final border = Paint()
+    // 左上受光的高光描边：全周一圈，从左上最亮渐变到右下几乎消失。
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..shader = ui.Gradient.linear(
+        center.translate(-size.width * 0.42, -size.height * 0.5),
+        center.translate(size.width * 0.42, size.height * 0.5),
+        [
+          Colors.white.withValues(
+            alpha: (highlightOpacity + GlassMotion.pressHighlightDelta * progress)
+                .clamp(0.0, 1.0),
+          ),
+          Colors.white.withValues(alpha: highlightOpacity * 0.25),
+          Colors.white.withValues(alpha: 0.06),
+        ],
+        [0.0, 0.55, 1.0],
+      );
+    canvas.drawRRect(rrect, rim);
+
+    // 顶部一道更细更亮的边：玻璃上沿的镜面反光。
+    final topArc = Path()
+      ..addRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(0, 0, size.width, size.height * 0.5),
+          topLeft: radius.topLeft,
+          topRight: radius.topRight,
+        ),
+      );
+    final topGlow = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = Colors.white.withValues(
-        alpha:
-            (borderOpacity + GlassMotion.pressHighlightDelta * progress * 0.6)
-                .clamp(0.0, 1.0),
+      ..shader = ui.Gradient.linear(
+        Offset(size.width * 0.12, 0),
+        Offset(size.width * 0.88, size.height * 0.55),
+        [
+          Colors.white.withValues(alpha: highlightOpacity * 0.9),
+          Colors.white.withValues(alpha: 0),
+        ],
       );
-    canvas.drawRRect(rrect, border);
-
-    if (highlightOpacity > 0) {
-      final topGlow = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = ui.Gradient.linear(
-          Offset(size.width * 0.1, 0),
-          Offset(size.width * 0.9, size.height * 0.6),
-          [
-            Colors.white.withValues(alpha: highlightOpacity),
-            Colors.white.withValues(alpha: 0),
-          ],
-        );
-      canvas.drawRRect(rrect, topGlow);
-    }
+    canvas.save();
+    canvas.clipPath(topArc);
+    canvas.drawRRect(rrect, topGlow);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_GlassEdgePainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.radius != radius ||
-      oldDelegate.borderOpacity != borderOpacity ||
       oldDelegate.highlightOpacity != highlightOpacity ||
+      oldDelegate.borderOpacity != borderOpacity ||
       oldDelegate.innerShadowOpacity != innerShadowOpacity ||
       oldDelegate.innerShadowSigma != innerShadowSigma;
 }

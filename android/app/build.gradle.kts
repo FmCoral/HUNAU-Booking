@@ -48,6 +48,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 调试包与正式包共用一台手机时避免签名冲突覆盖，可并存对照。
+            applicationIdSuffix = ".debug"
+        }
         release {
             // CI 注入 key.properties 时使用正式签名，本地未配置时回退 debug 签名。
             signingConfig = if (keystorePropertiesFile.exists()) {

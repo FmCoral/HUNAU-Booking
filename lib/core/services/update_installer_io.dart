@@ -40,23 +40,13 @@ Future<String> prepareApkFilePath(String fileName) async {
   return '${dir.path}/$fileName';
 }
 
-/// 系统是否允许本应用安装未知来源的 APK（Android 8.0+ 需单独授权）。
-Future<bool> canRequestPackageInstalls() async {
-  try {
-    final allowed = await _installerChannel
-        .invokeMethod<bool>('canRequestPackageInstalls');
-    return allowed ?? true;
-  } on MissingPluginException {
-    return true;
-  } on PlatformException {
-    return true;
-  }
-}
-
 /// 打开系统的「安装未知应用」授权页。
 Future<void> openInstallPermissionSettings() async {
   try {
-    await _installerChannel.invokeMethod<bool>('openInstallSettings');
+    final opened = await _installerChannel.invokeMethod<bool>('openInstallSettings');
+    if (opened == false) {
+      throw const ApkInstallException('无法打开安装设置，请到系统设置中允许 Book 安装应用');
+    }
   } on MissingPluginException {
     throw const ApkInstallException('当前平台不支持应用内安装');
   } on PlatformException catch (error) {
@@ -65,12 +55,22 @@ Future<void> openInstallPermissionSettings() async {
 }
 
 /// 调起系统安装器安装 APK。
+///
+/// 先尝试安装，失败后由调用方按 [ApkInstallException.needPermission] 决定是否引导授权；
+/// 不再在安装前拦截，避免部分定制系统把授权状态误报为未授权导致完全跳不过去。
 Future<void> installApkFile(String path) async {
   try {
-    await _installerChannel.invokeMethod<bool>('installApk', {'path': path});
+    final installed =
+        await _installerChannel.invokeMethod<bool>('installApk', {'path': path});
+    if (installed == false) {
+      throw const ApkInstallException('调起安装失败');
+    }
   } on MissingPluginException {
     throw const ApkInstallException('当前平台不支持应用内安装');
   } on PlatformException catch (error) {
-    throw ApkInstallException(error.message ?? '调起安装失败');
+    throw ApkInstallException(
+      error.message ?? '调起安装失败',
+      needPermission: error.code == 'need_permission',
+    );
   }
 }

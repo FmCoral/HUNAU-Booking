@@ -523,7 +523,7 @@ AuthException _loginNetworkFailure(DioException error, String stage) {
         message.contains('temporary failure in name resolution') ||
         message.contains('nodename nor servname')) {
       code = 'dns_lookup';
-      reason = 'DNS 域名解析失败，请检查设备 DNS 或网络连接';
+      reason = '无法解析登录域名，请检查网络是否可用（校园 Wi-Fi 可能尚未认证）';
     } else if (message.contains('connection refused')) {
       code = 'connection_refused';
       reason = '服务器或代理拒绝连接';

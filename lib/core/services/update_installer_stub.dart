@@ -14,8 +14,6 @@ Future<void> installApkFile(String path) async {
   throw const UnsupportedPlatformException();
 }
 
-Future<bool> canRequestPackageInstalls() async => false;
-
 Future<void> openInstallPermissionSettings() async {
   throw const UnsupportedPlatformException();
 }
