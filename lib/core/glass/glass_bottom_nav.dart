@@ -30,6 +30,7 @@ class GlassBottomNav extends StatefulWidget {
     required this.onTap,
     this.spec,
     this.margin = const EdgeInsets.fromLTRB(20, 0, 20, 12),
+    this.itemWidth = 92,
   });
 
   final List<GlassNavItem> items;
@@ -37,6 +38,9 @@ class GlassBottomNav extends StatefulWidget {
   final ValueChanged<int> onTap;
   final GlassSpec? spec;
   final EdgeInsets margin;
+
+  /// 单个导航项的宽度；胶囊总宽 = 项数 × 该值，超出可用宽度时收缩。
+  final double itemWidth;
 
   /// 底栏本体加默认下边距占用的高度，不含系统安全区。
   ///
@@ -74,42 +78,59 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
     return SafeArea(
       top: false,
       minimum: widget.margin,
-      child: AnimatedScale(
-        scale: _pressed ? 0.975 : 1,
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOutCubic,
-        child: LiquidGlass(
-          spec: glassSpec,
-          borderRadius: BorderRadius.circular(999),
-          padding: const EdgeInsets.all(GlassBottomNav._barPadding),
-          height: GlassBottomNav._barHeight,
-          child: Stack(
-            children: [
-              // 选中镜头：跟随选中项滑动，带一点回弹。
-              _SlidingLens(
-                index: widget.currentIndex,
-                count: widget.items.length,
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < widget.items.length; i++)
-                    Expanded(
-                      child: _GlassNavTab(
-                        item: widget.items[i],
-                        selected: i == widget.currentIndex,
-                        onTap: () => widget.onTap(i),
-                        onPressedChanged: (pressed) {
-                          if (_pressed != pressed) {
-                            setState(() => _pressed = pressed);
-                          }
-                        },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 按项数收紧宽度：只放得下实际需要的那几格，最宽不超过可用宽度。
+          final natural = widget.items.length * widget.itemWidth +
+              GlassBottomNav._barPadding * 2;
+          final width = natural < constraints.maxWidth
+              ? natural
+              : constraints.maxWidth;
+          return Align(
+            alignment: Alignment.center,
+            heightFactor: 1,
+            child: AnimatedScale(
+              scale: _pressed ? 0.975 : 1,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              child: SizedBox(
+                width: width,
+                child: LiquidGlass(
+                  spec: glassSpec,
+                  borderRadius: BorderRadius.circular(999),
+                  padding: const EdgeInsets.all(GlassBottomNav._barPadding),
+                  height: GlassBottomNav._barHeight,
+                  child: Stack(
+                    children: [
+                      // 选中镜头：跟随选中项滑动，带一点回弹。
+                      _SlidingLens(
+                        index: widget.currentIndex,
+                        count: widget.items.length,
                       ),
-                    ),
-                ],
+                      Row(
+                        children: [
+                          for (var i = 0; i < widget.items.length; i++)
+                            Expanded(
+                              child: _GlassNavTab(
+                                item: widget.items[i],
+                                selected: i == widget.currentIndex,
+                                onTap: () => widget.onTap(i),
+                                onPressedChanged: (pressed) {
+                                  if (_pressed != pressed) {
+                                    setState(() => _pressed = pressed);
+                                  }
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
