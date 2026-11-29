@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
+import 'glass_shader.dart';
 import 'glass_tokens.dart';
 import 'liquid_glass.dart';
 
@@ -30,7 +33,7 @@ class GlassBottomNav extends StatefulWidget {
     required this.onTap,
     this.spec,
     this.margin = const EdgeInsets.fromLTRB(20, 0, 20, 12),
-    this.itemWidth = 92,
+    this.itemWidth = 100,
   });
 
   final List<GlassNavItem> items;
@@ -46,33 +49,61 @@ class GlassBottomNav extends StatefulWidget {
   ///
   /// 可滚动页面给内容底部预留
   /// `MediaQuery.paddingOf(context).bottom + GlassBottomNav.contentInset`。
-  static const double contentInset = 92;
+  static const double contentInset = 98;
 
-  static const double _barHeight = 62;
+  static const double _barHeight = 68;
   static const double _barPadding = 4;
 
   @override
   State<GlassBottomNav> createState() => _GlassBottomNavState();
 }
 
-class _GlassBottomNavState extends State<GlassBottomNav> {
+class _GlassBottomNavState extends State<GlassBottomNav>
+    with SingleTickerProviderStateMixin {
   bool _pressed = false;
+
+  /// 切页果冻：0→1 期间做一段衰减振荡，整条胶囊先横向拉长、纵向压扁，
+  /// 再回弹到位。
+  late final AnimationController _jelly = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(GlassBottomNav oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentIndex != widget.currentIndex) {
+      _jelly.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _jelly.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final glassSpec = widget.spec ??
+    final glassSpec =
+        widget.spec ??
         GlassSpec.of(context).copyWith(
-          blurSigma: 22,
-          vibrancy: 1.45,
-          tintOpacity: 0.46,
-          highlightOpacity: 0.68,
+          blurSigma: 30,
+          vibrancy: 1.5,
+          // 表面是整块亮白面；灰底上 253 vs 243 的亮度差不足以立住轮廓，
+          // 所以留一层很轻的投影。描边交给 shader 的细边（四周均匀），
+          // 不用 painter 那条「左上透明→右下变黑」的斜向渐变边。
+          tintOpacity: 0,
+          highlightOpacity: 0,
           borderOpacity: 0,
-          shadowOpacity: 0.16,
-          shadowBlur: 32,
-          shadowOffset: const Offset(0, 12),
-          ambientShadowOpacity: 0.07,
+          shadowOpacity: 0.10,
+          shadowBlur: 22,
+          shadowOffset: const Offset(0, 8),
+          ambientShadowOpacity: 0.04,
           innerShadowOpacity: 0,
-          innerShadowSigma: 3,
+          innerShadowSigma: 4,
+          sheenOpacity: 0,
         );
 
     return SafeArea(
@@ -81,7 +112,8 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           // 按项数收紧宽度：只放得下实际需要的那几格，最宽不超过可用宽度。
-          final natural = widget.items.length * widget.itemWidth +
+          final natural =
+              widget.items.length * widget.itemWidth +
               GlassBottomNav._barPadding * 2;
           final width = natural < constraints.maxWidth
               ? natural
@@ -93,38 +125,77 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
               scale: _pressed ? 0.975 : 1,
               duration: const Duration(milliseconds: 160),
               curve: Curves.easeOutCubic,
-              child: SizedBox(
-                width: width,
-                child: LiquidGlass(
-                  spec: glassSpec,
-                  borderRadius: BorderRadius.circular(999),
-                  padding: const EdgeInsets.all(GlassBottomNav._barPadding),
-                  height: GlassBottomNav._barHeight,
-                  child: Stack(
-                    children: [
-                      // 选中镜头：跟随选中项滑动，带一点回弹。
-                      _SlidingLens(
-                        index: widget.currentIndex,
-                        count: widget.items.length,
-                      ),
-                      Row(
-                        children: [
-                          for (var i = 0; i < widget.items.length; i++)
-                            Expanded(
-                              child: _GlassNavTab(
-                                item: widget.items[i],
-                                selected: i == widget.currentIndex,
-                                onTap: () => widget.onTap(i),
-                                onPressedChanged: (pressed) {
-                                  if (_pressed != pressed) {
-                                    setState(() => _pressed = pressed);
-                                  }
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+              child: AnimatedBuilder(
+                animation: _jelly,
+                builder: (context, child) {
+                  final t = _jelly.value;
+                  // 衰减振荡：sin 三个半周期，振幅按 (1-t) 收敛。
+                  final k = math.sin(t * math.pi * 3) * (1 - t) * 0.05;
+                  return Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.diagonal3Values(1 + k, 1 - k, 1),
+                    child: child,
+                  );
+                },
+                child: SizedBox(
+                  width: width,
+                  child: LiquidGlass(
+                    spec: glassSpec,
+                    // 对齐 FlClash：整条底栏交给 shader 折射背景，而不是只做模糊。
+                    // shader 只做折射/霜化/色散，表面质感仍由 spec 的前景层负责。
+                    optics: const GlassOptics(
+                      bevel: 18,
+                      refraction: 12,
+                      dispersion: 0,
+                      frost: 14,
+                      // 内部抬到接近纯白：FlClash 的 dock 比页面底色亮 13 级，
+                      // 我们底色本来就浅，只能靠高不透明度的白去凑。
+                      tint: Colors.white,
+                      tintOpacity: 0.85,
+                      topLight: 0,
+                      bottomLight: 0,
+                      hairlineLight: 0,
+                      // 四周均匀的细边（底部略重），替代左右不对称的渐变描边。
+                      hairlineDark: 0.05,
+                      innerShadow: 0,
+                    ),
+                    // 必须是高度的一半：给 999 会被 Skia 按 x/y 分别缩放成椭圆角，
+                    // 端头留出直边，看起来像矩形。
+                    borderRadius: BorderRadius.circular(
+                      GlassBottomNav._barHeight / 2,
+                    ),
+                    padding: const EdgeInsets.all(GlassBottomNav._barPadding),
+                    height: GlassBottomNav._barHeight,
+                    child: Stack(
+                      children: [
+                        // 选中镜头：跟随选中项滑动，带一点回弹。
+                        _SlidingLens(
+                          index: widget.currentIndex,
+                          count: widget.items.length,
+                        ),
+                        // 必须撑满整格：否则 Row 只有图标+文字的固有高度，
+                        // Stack 默认顶部对齐会让文字整体偏上、灰色方片下半截空着。
+                        Positioned.fill(
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < widget.items.length; i++)
+                                Expanded(
+                                  child: _GlassNavTab(
+                                    item: widget.items[i],
+                                    selected: i == widget.currentIndex,
+                                    onTap: () => widget.onTap(i),
+                                    onPressedChanged: (pressed) {
+                                      if (_pressed != pressed) {
+                                        setState(() => _pressed = pressed);
+                                      }
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -137,44 +208,88 @@ class _GlassBottomNavState extends State<GlassBottomNav> {
 }
 
 /// 玻璃镜头：中性白色药丸，横向弹性滑动。
-class _SlidingLens extends StatelessWidget {
-  const _SlidingLens({
-    required this.index,
-    required this.count,
-  });
+class _SlidingLens extends StatefulWidget {
+  const _SlidingLens({required this.index, required this.count});
 
   final int index;
   final int count;
 
   @override
+  State<_SlidingLens> createState() => _SlidingLensState();
+}
+
+class _SlidingLensState extends State<_SlidingLens>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _move = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 480),
+    value: 1,
+  );
+  late int _from = widget.index;
+
+  @override
+  void didUpdateWidget(_SlidingLens oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      _from = oldWidget.index;
+      _move.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // 等宽格子：把 [0, count-1] 映射到对齐坐标 [-1, 1]，再按格子宽度取尺寸。
-    final alignmentX = count <= 1 ? 0.0 : -1 + 2 * index / (count - 1);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cell = constraints.maxWidth / count;
-        return AnimatedAlign(
-          alignment: Alignment(alignmentX, 0),
-          duration: const Duration(milliseconds: 380),
-          curve: Curves.easeOutQuart,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeOutQuart,
-            width: cell - 20,
-            height: GlassBottomNav._barHeight - GlassBottomNav._barPadding * 2 - 14,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              // 中性玻璃药丸：只负责反光与厚度，选中色交给图标和文字。
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white.withValues(alpha: 0.34),
-                  Colors.white.withValues(alpha: 0.10),
-                ],
-              ),
-            ),
-          ),
+        final cell = constraints.maxWidth / widget.count;
+        return AnimatedBuilder(
+          animation: _move,
+          builder: (context, _) {
+            final t = _move.value;
+            // 果冻感：位置用过冲曲线（超出目标再弹回），
+            // 滑动途中把药丸横向拉长，落位后再收回原宽。
+            final eased = Curves.easeOutBack.transform(t);
+            final pos = _from + (widget.index - _from) * eased;
+            final stretch = math.sin(math.pi * t) * 16;
+            final width = cell - 12 + stretch;
+            return Stack(
+              // 药丸滑动时会拉长并过冲，超出内容区几个 dp。
+              // 默认 Clip.hardEdge 会按矩形边界切一道直边（看起来像撞墙），
+              // 这里放开裁剪，交给外层胶囊的圆角去收。
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  // 按格子中心定位：胶囊中心 = 格子中心。
+                  left: (pos + 0.5) * cell - width / 2,
+                  top: 0,
+                  bottom: 0,
+                  width: width,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      // 圆角取栏内高度的一半（30dp）才是真正的胶囊端，
+                      // 给小值会变成「圆角矩形」，跟外层药丸不搭。
+                      borderRadius: BorderRadius.circular(
+                        (GlassBottomNav._barHeight -
+                                GlassBottomNav._barPadding * 2) /
+                            2,
+                      ),
+                      // 上略亮、下略暗的灰片，选中色仍交给图标和文字。
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFFEAEAEC), Color(0xFFE0E0E4)],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -210,7 +325,8 @@ class _GlassNavTabState extends State<_GlassNavTab> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final color = widget.selected ? colors.brandText : colors.textMuted;
+    // 选中态用品牌绿（#16A34A）而不是深绿 brandText，在白色胶囊上更清爽。
+    final color = widget.selected ? colors.brand : colors.textMuted;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _setDown(true),
@@ -241,8 +357,7 @@ class _GlassNavTabState extends State<_GlassNavTab> {
             style: TextStyle(
               fontSize: 10,
               height: 1.15,
-              fontWeight:
-                  widget.selected ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
               color: color,
             ),
           ),

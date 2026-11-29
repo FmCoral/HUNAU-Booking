@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'glass_shader.dart';
 import 'glass_tokens.dart';
 
 /// 液态玻璃容器。
@@ -24,6 +25,7 @@ class LiquidGlass extends StatefulWidget {
     this.onLongPress,
     this.pressedScale = GlassMotion.pressedScale,
     this.enableBlur = true,
+    this.optics,
     this.followPointer = true,
     this.padding = EdgeInsets.zero,
     this.width,
@@ -51,6 +53,10 @@ class LiquidGlass extends StatefulWidget {
   /// 关闭模糊后只剩半透明底色，用于玻璃叠玻璃或低端机降级。
   final bool enableBlur;
 
+  /// 折射参数：给了就走 shader 玻璃（真折射 + 色散 + 镜边），
+  /// 不给则退回「模糊 + 渐变高光」的旧画法。
+  final GlassOptics? optics;
+
   /// 光晕是否跟随手指位置。
   final bool followPointer;
 
@@ -71,9 +77,31 @@ class _LiquidGlassState extends State<LiquidGlass>
     reverseDuration: GlassMotion.release,
   );
   Offset? _pointer;
+  ui.FragmentShader? _shader;
+
+  @override
+  void initState() {
+    super.initState();
+    // 首帧还没有渲染对象，量不到屏幕位置；布局完成后补一帧拿到矩形。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// 玻璃在屏幕上的位置与尺寸（逻辑像素），shader 靠它把形状摆对。
+  ///
+  /// 引擎给滤镜的是整屏背景，`uSize` 推导不出胶囊在哪，只能从渲染树量。
+  Rect? _frameOf() {
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      return box.localToGlobal(Offset.zero) & box.size;
+    }
+    return null;
+  }
 
   @override
   void dispose() {
+    _shader?.dispose();
     _press.dispose();
     super.dispose();
   }
@@ -100,7 +128,10 @@ class _LiquidGlassState extends State<LiquidGlass>
     final tint = widget.tint ?? spec.tint;
     final tintOpacity = widget.tintOpacity ?? spec.tintOpacity;
     final fillOpacity = tintOpacity;
+    final shaderFilter = _shaderFilter(p, radius);
 
+    // shader 只负责让背景发生折射；上亮下暗的填充、光晕和描边仍由前景画，
+    // 这样玻璃的「表面质感」和全 App 其他玻璃保持一致。
     Widget body = Stack(
       children: [
         Positioned.fill(
@@ -113,7 +144,7 @@ class _LiquidGlassState extends State<LiquidGlass>
                   end: Alignment.bottomRight,
                   colors: [
                     tint.withValues(alpha: fillOpacity),
-                    tint.withValues(alpha: fillOpacity * 0.52),
+                    tint.withValues(alpha: fillOpacity * 0.34),
                   ],
                 ),
               ),
@@ -146,7 +177,9 @@ class _LiquidGlassState extends State<LiquidGlass>
       ],
     );
 
-    if (widget.enableBlur) {
+    if (shaderFilter != null) {
+      body = BackdropFilter(filter: shaderFilter, child: body);
+    } else if (widget.enableBlur) {
       body = BackdropFilter(filter: _backdropFilter(spec), child: body);
     }
 
@@ -182,23 +215,58 @@ class _LiquidGlassState extends State<LiquidGlass>
         height: widget.height,
         decoration: BoxDecoration(
           borderRadius: radius,
+          // 不透明度为 0 时干脆不画，玻璃底栏就是靠自身边缘立住的。
           boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: spec.ambientShadowOpacity),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: spec.shadowOpacity + GlassMotion.pressShadowDelta * p,
+            if (spec.ambientShadowOpacity > 0)
+              BoxShadow(
+                color: Colors.black.withValues(alpha: spec.ambientShadowOpacity),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
-              blurRadius: spec.shadowBlur,
-              offset: spec.shadowOffset,
-            ),
+            if (spec.shadowOpacity > 0)
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: spec.shadowOpacity + GlassMotion.pressShadowDelta * p,
+                ),
+                blurRadius: spec.shadowBlur,
+                offset: spec.shadowOffset,
+              ),
           ],
         ),
         child: glass,
       ),
+    );
+  }
+
+  /// 折射滤镜；设备不支持 shader 时返回 null，自动退回模糊画法。
+  ui.ImageFilter? _shaderFilter(double p, BorderRadius radius) {
+    final optics = widget.optics;
+    if (optics == null || !widget.enableBlur) return null;
+    final frame = _frameOf();
+    if (frame == null) return null;
+    _shader ??= GlassShader.createShader();
+    final shader = _shader;
+    if (shader == null) return null;
+    return GlassShader.filter(
+      shader: shader,
+      dpr: MediaQuery.devicePixelRatioOf(context),
+      origin: frame.topLeft,
+      size: frame.size,
+      radius: radius.topLeft.x,
+      bevel: optics.bevel,
+      refraction: optics.refraction,
+      dispersion: optics.dispersion,
+      frost: optics.frost,
+      tint: optics.tint,
+      tintOpacity: optics.tintOpacity,
+      topLight: optics.topLight * (1 + p),
+      bottomLight: optics.bottomLight,
+      hairlineLight:
+          optics.hairlineLight + GlassMotion.pressHighlightDelta * p,
+      innerShadow: optics.innerShadow,
+      hairlineWidth: optics.hairlineWidth,
+      hairlineDark: optics.hairlineDark,
+      debug: GlassShader.debugCoordinates ? 1 : 0,
     );
   }
 
@@ -225,18 +293,31 @@ class _LiquidGlassState extends State<LiquidGlass>
       size.width == 0 ? -0.5 : (anchor.dx / size.width) * 2 - 1,
       size.height == 0 ? -1 : (anchor.dy / size.height) * 2 - 1,
     );
+    final glow = spec.sheenOpacity + GlassMotion.pressHighlightDelta * p * 0.5;
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: center,
-          radius: 1.1,
+        // 斜向高光扫过整块表面：比单点径向光更像玻璃受光。
+        gradient: LinearGradient(
+          begin: Alignment(-1, -1),
+          end: Alignment(0.6, 1.4),
           colors: [
-            Colors.white.withValues(
-              alpha: spec.sheenOpacity +
-                  GlassMotion.pressHighlightDelta * p * 0.5,
-            ),
+            Colors.white.withValues(alpha: glow * 0.9),
+            Colors.white.withValues(alpha: glow * 0.25),
             Colors.white.withValues(alpha: 0),
           ],
+          stops: const [0.0, 0.42, 1.0],
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: center,
+            radius: 0.9,
+            colors: [
+              Colors.white.withValues(alpha: glow * 0.75),
+              Colors.white.withValues(alpha: 0),
+            ],
+          ),
         ),
       ),
     );
@@ -309,16 +390,43 @@ class _GlassEdgePainter extends CustomPainter {
       canvas.drawRRect(rrect, dark);
     }
 
-    // 内阴影：只贴着一圈极淡的暗部，模拟玻璃内壁的厚度。
-    final inner = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = Colors.black.withValues(
-        alpha: (innerShadowOpacity + GlassMotion.pressInnerShadowDelta * progress)
-            .clamp(0.0, 1.0),
-      )
-      ..maskFilter = MaskFilter.blur(BlurStyle.inner, innerShadowSigma);
-    canvas.drawRRect(rrect, inner);
+    // 底部内阴影：只压在下沿内侧，模拟玻璃的厚度，有方向感。
+    final innerOpacity =
+        (innerShadowOpacity + GlassMotion.pressInnerShadowDelta * progress)
+            .clamp(0.0, 1.0);
+    if (innerOpacity > 0) {
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTWH(0, size.height * 0.42, size.width, size.height * 0.58),
+      );
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6
+          ..color = Colors.black.withValues(alpha: innerOpacity)
+          ..maskFilter = MaskFilter.blur(BlurStyle.inner, innerShadowSigma),
+      );
+      canvas.restore();
+    }
+
+    // 顶部内高光带：贴着上沿的一条亮边，玻璃受光面最亮的地方。
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(0, 0, size.width, size.height * 0.40),
+    );
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..color = Colors.white.withValues(
+          alpha: (highlightOpacity + GlassMotion.pressHighlightDelta * progress)
+              .clamp(0.0, 1.0),
+        )
+        ..maskFilter = const MaskFilter.blur(BlurStyle.inner, 2),
+    );
+    canvas.restore();
 
     // 左上受光的高光描边：全周一圈，从左上最亮渐变到右下几乎消失。
     final rim = Paint()

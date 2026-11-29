@@ -166,18 +166,15 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.vertical,
-                  // 预留悬浮玻璃底栏的高度，避免最后两节课被遮住。
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.paddingOf(context).bottom +
-                        GlassBottomNav.contentInset,
-                  ),
-                  child: Container(
-                    color: context.colors.bg,
-                    child: SizedBox(
-                      height: gridHeight,
-                      width: screenWidth,
-                      child: Stack(
-                        children: [
+                  child: Column(
+                    children: [
+                      Container(
+                        color: context.colors.bg,
+                        child: SizedBox(
+                          height: gridHeight,
+                          width: screenWidth,
+                          child: Stack(
+                            children: [
                           // 左侧时间轴 (起止时间显示)
                           _buildFixedTimeAxis(
                               totalBigSections, sectionHeight, targetGap),
@@ -188,6 +185,13 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
                         ],
                       ),
                     ),
+                  ),
+                      // 底部留白：让最后一行仍能滚动到悬浮底栏上方
+                      SizedBox(
+                        height: MediaQuery.paddingOf(context).bottom +
+                            GlassBottomNav.contentInset,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -496,7 +500,8 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
                     weekdays[index],
                     style: TextStyle(
                       fontSize: 12,
-                      color: isToday ? colors.brandText : colors.textMuted,
+                      // 今天的绿色跟底栏选中色统一用品牌绿，不再用深绿 brandText。
+                      color: isToday ? colors.brand : colors.textMuted,
                       fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
                     ),
                   ),
@@ -515,7 +520,7 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
                       '${date.day}',
                       style: TextStyle(
                         fontSize: 14,
-                        color: isToday ? colors.brandText : colors.text,
+                        color: isToday ? colors.brand : colors.text,
                         fontWeight: isToday ? FontWeight.bold : FontWeight.w500,
                       ),
                     ),
