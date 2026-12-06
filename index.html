@@ -130,6 +130,12 @@
     gap: 3px;
   }
 
+  .brand .name .title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
   .brand .name strong {
     font-size: clamp(34px, 4.6vw, 48px);
     font-weight: 800;
@@ -256,7 +262,10 @@
     <div class="brand fade-up" style="--d:.04s">
       <img src="assets/branding/app_icon_512.png" alt="Book 应用图标">
       <div class="name">
-        <strong>Book</strong>
+        <div class="title-row">
+          <strong>Book</strong>
+          <span id="versionTag" hidden></span>
+        </div>
       </div>
     </div>
     <p class="fade-up" style="--d:.08s">
@@ -270,7 +279,7 @@
       </svg>
       下载
     </a>
-    <div class="hint fade-up" style="--d:.32s" id="versionHint">适用于 Android</div>
+    <div class="hint fade-up" style="--d:.32s">适用于 Android</div>
   </main>
 
   <!-- 供搜索引擎识别的补充信息（不显示） -->
@@ -376,7 +385,7 @@
     timer = setTimeout(() => toast.classList.remove('show'), 2400);
   });
 
-  // 最新版本号：读取 R2 上的 version.json（由发版 CI 写入）
+  // 最新版本号：读取 R2 上的 version.json（由发版 CI 写入），显示在 Book 标题后
   fetch('https://apk.book.hunau.fmcoral.com/latest/version.json', {
     cache: 'no-store'
   })
@@ -384,11 +393,12 @@
     .then((data) => {
       const version = data && data.version ? String(data.version) : '';
       if (!version) return;
-      document.getElementById('versionHint').textContent =
-        `适用于 Android · 最新版本 v${version}`;
+      const versionTag = document.getElementById('versionTag');
+      versionTag.textContent = `v${version}`;
+      versionTag.hidden = false;
     })
     .catch(() => {
-      // 拉取失败时保持默认文案
+      // 拉取失败时不显示版本号
     });
 </script>
 </body>
