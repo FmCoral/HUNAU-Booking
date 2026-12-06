@@ -370,6 +370,57 @@ class CampusCardService {
     return _postCardPay(url, payload);
   }
 
+  /// 复用 fin-serv 会话的普通表单 POST（热水等子应用）。
+  ///
+  /// 与充值接口不同，这类接口用 `application/x-www-form-urlencoded` 提交，
+  /// `openid` 以明文放在表单里，返回未加密的 JSON。
+  Future<dynamic> postForm(
+    String path,
+    Map<String, String> payload,
+  ) async {
+    final openid = await ensureCardPayAuthenticated();
+    if (openid == null) throw Exception('校园卡授权失败，请重新登录后再试');
+    return _postForm(path, openid, payload);
+  }
+
+  Future<dynamic> _postForm(
+    String path,
+    String openid,
+    Map<String, String> payload, {
+    bool isRetry = false,
+  }) async {
+    final session = _session;
+    if (session == null) throw Exception('校园卡授权失败，请重新登录后再试');
+
+    final response = await session.postForm(
+      '$_finServBase$path',
+      data: {'openid': openid, ...payload},
+      referer: '$_finServBase/waterpage/waterHomePage?openid=$openid',
+    );
+
+    dynamic data;
+    final raw = response.data;
+    if (raw is String) {
+      try {
+        data = jsonDecode(raw);
+      } catch (_) {
+        data = raw;
+      }
+    } else {
+      data = raw;
+    }
+
+    if (!isRetry && _looksExpired(data)) {
+      _openid = null;
+      _session = null;
+      await refresh();
+      final next = _openid;
+      if (next == null) throw Exception('校园卡授权失败，请重新登录后再试');
+      return _postForm(path, next, payload, isRetry: true);
+    }
+    return data;
+  }
+
   /// 确保充值环境可用：已有会话先预热 openCardPay，否则重新授权。
   Future<String?> ensureCardPayAuthenticated({bool force = false}) async {
     if (force || _openid == null || _session == null || _cached == null) {
@@ -761,6 +812,33 @@ class _CardSession {
       data: data,
       options: Options(
         contentType: Headers.jsonContentType,
+        headers: {
+          'User-Agent': AppConstants.campusCardUA,
+          'Accept': 'application/json, text/javascript, */*; q=0.01',
+          'Accept-Language': 'zh-CN,zh;q=0.9',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Referer': ?referer,
+          'Cookie': ?cookieHeader,
+        },
+      ),
+    );
+    _absorbCookies(response, uri);
+    return response;
+  }
+
+  /// 表单 POST：与热水等子应用的 ajax 提交保持一致。
+  Future<Response<String>> postForm(
+    String url, {
+    required Map<String, String> data,
+    String? referer,
+  }) async {
+    final uri = Uri.parse(url);
+    final cookieHeader = _cookieHeader(uri);
+    final response = await _dio.postUri<String>(
+      uri,
+      data: data,
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
         headers: {
           'User-Agent': AppConstants.campusCardUA,
           'Accept': 'application/json, text/javascript, */*; q=0.01',

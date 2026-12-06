@@ -1,14 +1,14 @@
 {
   "items": [
     {
-      "id": "20261127-update",
-      "title": "正式版发布",
-      "content": "Welcome to Book for HUNAU. \nIf you have any good ideas, please share them with us via Help & Feedback or email us at cmail@fmcoral.com. ",
-      "publishedAt": "2026-11-27 12:00",
+      "id": "20261203-welcome",
+      "title": "欢迎使用 Book",
+      "content": "Book 是给农大同学做的校园工具：课表自动同步、校园卡余额与充值、宿舍电费查询，都在一个应用里。\n使用中遇到问题或有建议，欢迎在「我的 → 帮助与反馈」提交，也可以发邮件到 cmail@fmcoral.com，我们会逐条看。",
+      "publishedAt": "2026-12-03 21:30",
       "type": "feature",
       "pinned": true,
       "link": {
-        "text": "查看详情",
+        "text": "前往官网",
         "url": "https://book.hunau.fmcoral.com/"
       }
     }

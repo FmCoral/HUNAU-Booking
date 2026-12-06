@@ -6,6 +6,7 @@ import '../../core/utils/route_utils.dart';
 import 'screens/account_screen.dart';
 import 'screens/campus_card_screen.dart';
 import 'screens/dorm_recharge_screen.dart';
+import 'screens/water_service_screen.dart';
 import 'models/electricity_model.dart';
 import 'services/campus_card_service.dart';
 import 'services/electricity_service.dart';
@@ -192,6 +193,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _buildBalanceCard(context),
             const SizedBox(height: AppSpacing.md),
             _buildElectricityCard(context),
+            const SizedBox(height: AppSpacing.md),
+            _buildWaterCard(context),
           ],
         ),
       ),
@@ -374,6 +377,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildWaterCard(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: AppRadius.cardAll,
+        border: Border.all(color: c.border),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: AppRadius.cardAll,
+        child: InkWell(
+          borderRadius: AppRadius.cardAll,
+          onTap: () => Navigator.push(
+            context,
+            createSlideHorizontalRoute(const WaterServiceScreen()),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: 14,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.shower_outlined, size: 22, color: c.info),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '用水服务',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.bodyDense.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: c.text,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '输入设备号，宿舍热水',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(color: c.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: c.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
