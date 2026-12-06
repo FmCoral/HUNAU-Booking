@@ -270,7 +270,7 @@
       </svg>
       下载
     </a>
-    <div class="hint fade-up" style="--d:.32s">适用于 Android</div>
+    <div class="hint fade-up" style="--d:.32s" id="versionHint">适用于 Android</div>
   </main>
 
   <!-- 供搜索引擎识别的补充信息（不显示） -->
@@ -375,6 +375,21 @@
     clearTimeout(timer);
     timer = setTimeout(() => toast.classList.remove('show'), 2400);
   });
+
+  // 最新版本号：读取 R2 上的 version.json（由发版 CI 写入）
+  fetch('https://apk.book.hunau.fmcoral.com/latest/version.json', {
+    cache: 'no-store'
+  })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const version = data && data.version ? String(data.version) : '';
+      if (!version) return;
+      document.getElementById('versionHint').textContent =
+        `适用于 Android · 最新版本 v${version}`;
+    })
+    .catch(() => {
+      // 拉取失败时保持默认文案
+    });
 </script>
 </body>
 </html>

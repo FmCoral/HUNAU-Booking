@@ -186,6 +186,25 @@ jobs:
             --cache-control "public, max-age=60, s-maxage=60"
           echo "Successfully uploaded app-release.apk and version.json to Cloudflare R2"
 
+      # 官网需要跨域读取 version.json 显示最新版本号，这里幂等配置 R2 CORS。
+      # 失败不阻断发布（官网拉不到时只显示默认文案）。
+      - name: Configure R2 CORS for website
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+        run: |
+          cat > /tmp/r2-cors.json <<'EOF'
+          {"CORSRules":[{"AllowedOrigins":["https://book.hunau.fmcoral.com"],"AllowedMethods":["GET","HEAD"],"AllowedHeaders":["*"],"MaxAgeSeconds":3600}]}
+          EOF
+          aws s3api put-bucket-cors \
+            --bucket "${R2_BUCKET_NAME}" \
+            --cors-configuration file:///tmp/r2-cors.json \
+            --endpoint-url "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+
       # CDN 清缓存是可选步骤。先判断 Secrets 是否配置，避免静默跳过。
       - name: Check CDN purge configuration
         id: cdn_purge_config
