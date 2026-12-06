@@ -193,6 +193,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _buildBalanceCard(context),
             const SizedBox(height: AppSpacing.md),
             _buildElectricityCard(context),
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              '服务',
+              style: AppText.sectionTitle.copyWith(color: context.colors.text),
+            ),
             const SizedBox(height: AppSpacing.md),
             _buildWaterCard(context),
           ],
