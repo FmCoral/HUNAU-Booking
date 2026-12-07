@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/services/local_notification_service.dart';
 import '../utils/date_calculator.dart';
-import '../utils/week_parser.dart';
 import 'timetable_storage.dart';
 
 /// 本地通知：上课提醒。
