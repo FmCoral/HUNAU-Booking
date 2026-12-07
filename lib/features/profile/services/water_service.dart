@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/campus/campus_client.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/app_logger.dart';
-import 'campus_card_service.dart';
 
 /// 一条热水使用记录。
 class WaterRecord {
@@ -90,6 +92,7 @@ class WaterService {
 
   final _logger = AppLogger.instance;
 
+  static const String _finServBase = 'https://fin-serv.hunau.edu.cn';
   static const String _openValvePath = '/boiling/termcodeOpenValve';
   static const String _endUsePath = '/boiling/endUse';
   static const String _recordsPath = '/bathroom/getUseWaterRecord';
@@ -170,7 +173,7 @@ class WaterService {
 
   /// 输入 6 位设备号开阀。
   Future<WaterValveResult> start(String poscode) async {
-    final data = await CampusCardService.instance.postForm(_openValvePath, {
+    final data = await _postForm(_openValvePath, {
       'poscode': poscode,
     });
     final result = _resultData(data);
@@ -239,7 +242,7 @@ class WaterService {
 
   /// 结束使用，后台按实际用量结算。
   Future<void> stop(String poscode) async {
-    final data = await CampusCardService.instance.postForm(_endUsePath, {
+    final data = await _postForm(_endUsePath, {
       'poscode': poscode,
     });
     final result = _resultData(data);
@@ -253,7 +256,7 @@ class WaterService {
 
   /// 用水记录，按后台返回顺序（最新在前），只保留最近 30 天；成功后覆盖本地缓存。
   Future<List<WaterRecord>> records() async {
-    final data = await CampusCardService.instance.postForm(
+    final data = await _postForm(
       _recordsPath,
       const {},
     );
@@ -281,6 +284,57 @@ class WaterService {
     } catch (_) {
       // 缓存失败不影响展示
     }
+  }
+
+  Future<dynamic> _postForm(
+    String path,
+    Map<String, String> payload, {
+    bool isRetry = false,
+  }) async {
+    final delegate = CampusClient.api.electricitySessionDelegate;
+    final openid = await delegate.ensureAuthenticated(force: isRetry);
+    if (openid == null || openid.isEmpty) {
+      throw Exception('校园卡授权失败，请重新登录后再试');
+    }
+
+    final uri = Uri.parse('$_finServBase$path');
+    final response = await CampusClient.api.sessionDio.dio.postUri<Object?>(
+      uri,
+      data: {'openid': openid, ...payload},
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        headers: {
+          'User-Agent': AppConstants.campusCardUA,
+          'Accept': 'application/json, text/javascript, */*; q=0.01',
+          'Accept-Language': 'zh-CN,zh;q=0.9',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Referer': '$_finServBase/waterpage/waterHomePage?openid=$openid',
+        },
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+
+    dynamic data = response.data;
+    if (data is String) {
+      try {
+        data = jsonDecode(data);
+      } catch (_) {}
+    }
+
+    if (!isRetry && _looksExpired(data)) {
+      await CampusClient.api.campusCard.clearSession();
+      return _postForm(path, payload, isRetry: true);
+    }
+    return data;
+  }
+
+  bool _looksExpired(dynamic data) {
+    final text = data?.toString() ?? '';
+    return text.contains('openid无效') ||
+        text.contains('页面丢失') ||
+        text.contains('未登录') ||
+        text.contains('会话过期') ||
+        text.contains('资源受限');
   }
 
   /// 取 `resultData`；后台失败时抛出可直接展示的中文原因。

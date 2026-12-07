@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/campus/campus_client.dart';
 import '../../../core/services/local_notification_service.dart';
-import 'campus_card_service.dart';
 
 /// 本地通知：校园卡余额提醒。
 ///
@@ -40,7 +40,9 @@ class BalanceReminderService {
       // 今天已经提醒过，连查询都不必再发。
       if (prefs.getString(_lastNotifiedKey) == _today()) return;
 
-      final info = await CampusCardService.instance.refresh();
+      final info = await CampusClient.api.campusCard.fetchRechargeInfo(
+        forceRefresh: true,
+      );
       final balance = double.tryParse(info.balance);
       if (balance == null || balance >= threshold) return;
 
