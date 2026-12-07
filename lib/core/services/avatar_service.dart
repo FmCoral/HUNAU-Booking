@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../campus/campus_client.dart';
 import '../constants/app_constants.dart';
-import '../network/auth_cookies.dart';
 
 /// 头像下载：photo.chaoxing.com 在未登录时会 302 到登录页，
 /// 必须携带登录 Cookie 取图并缓存到本地，与牛×5 一致。
@@ -39,7 +39,7 @@ class AvatarService {
             validateStatus: (status) => status != null && status < 500,
             headers: {
               'User-Agent': AppConstants.campusCardUA,
-              'Cookie': AuthCookies.headerFor(uri),
+              'Cookie': ?CampusClient.api.cookieJar.cookieHeaderFor(uri),
             },
           ),
         );

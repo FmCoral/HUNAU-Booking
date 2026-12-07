@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chilleast_core/chilleast_core.dart' show CampusException;
 import 'package:flutter/foundation.dart';
 
 import '../features/auth/models/auth_profile.dart';
@@ -8,6 +9,7 @@ import '../features/auth/services/native_login.dart';
 import '../features/profile/services/campus_card_service.dart';
 import '../features/profile/services/electricity_service.dart';
 import '../features/timetable/services/timetable_storage.dart';
+import 'campus/campus_client.dart';
 import 'exceptions/app_exceptions.dart';
 import 'network/auth_cookies.dart';
 import 'services/auth_store.dart';
@@ -86,6 +88,8 @@ class AuthController extends ChangeNotifier {
         await ElectricityService.instance.clearAll();
       }
       await _store.saveProfile(profile);
+    } on CampusException catch (error) {
+      _errorMessage = error.message;
     } on AppException catch (error) {
       _errorMessage = error.message;
     } catch (_) {
@@ -99,6 +103,8 @@ class AuthController extends ChangeNotifier {
   Future<void> logout() async {
     if (_web) {
       await _bff.logout();
+    } else {
+      await CampusClient.api.logout(clearCredentials: true);
     }
     await _store.clear();
     // 清掉与账号绑定的本地数据，避免切换账号后看到上一个人的课表。
