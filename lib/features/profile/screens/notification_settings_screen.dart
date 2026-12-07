@@ -1,0 +1,168 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/services/local_notification_service.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../timetable/services/class_reminder_service.dart';
+import '../services/balance_reminder_service.dart';
+
+/// 应用通知：本地通知开关，默认全部关闭。
+class NotificationSettingsScreen extends StatefulWidget {
+  const NotificationSettingsScreen({super.key});
+
+  @override
+  State<NotificationSettingsScreen> createState() =>
+      _NotificationSettingsScreenState();
+}
+
+class _NotificationSettingsScreenState
+    extends State<NotificationSettingsScreen> {
+  bool _classReminder = false;
+  bool _balanceReminder = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final classEnabled = await ClassReminderService.isEnabled();
+    final balanceEnabled = await BalanceReminderService.isEnabled();
+    if (!mounted) return;
+    setState(() {
+      _classReminder = classEnabled;
+      _balanceReminder = balanceEnabled;
+    });
+  }
+
+  Future<void> _toggleClassReminder(bool value) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (value && !await _ensurePermission(messenger)) return;
+
+    await ClassReminderService.setEnabled(value);
+    if (!mounted) return;
+    setState(() => _classReminder = value);
+  }
+
+  Future<void> _toggleBalanceReminder(bool value) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (value && !await _ensurePermission(messenger)) return;
+
+    await BalanceReminderService.setEnabled(value);
+    if (!mounted) return;
+    setState(() => _balanceReminder = value);
+
+    // 刚打开就查一次，余额已经不足时立刻给提示。
+    if (value) await BalanceReminderService.check();
+  }
+
+  Future<bool> _ensurePermission(ScaffoldMessengerState messenger) async {
+    if (await LocalNotificationService.requestPermission()) return true;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('通知权限未开启，请在系统设置中允许 Book 发送通知')),
+    );
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('应用通知')),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.page,
+          vertical: AppSpacing.lg,
+        ),
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: AppRadius.cardAll,
+              border: Border.all(color: c.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                _NotificationSwitchRow(
+                  icon: Icons.schedule_rounded,
+                  title: '上课提醒',
+                  subtitle: '上课前 30 分钟提醒',
+                  value: _classReminder,
+                  onChanged: _toggleClassReminder,
+                ),
+                Divider(height: 1, thickness: 1, color: c.border),
+                _NotificationSwitchRow(
+                  icon: Icons.account_balance_wallet_outlined,
+                  title: '余额提醒',
+                  subtitle: '账户余额低于 5 元时提示',
+                  value: _balanceReminder,
+                  onChanged: _toggleBalanceReminder,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 通知开关行：左侧图标 + 标题/说明，右侧开关。
+class _NotificationSwitchRow extends StatelessWidget {
+  const _NotificationSwitchRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: c.brandText),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppText.body.copyWith(color: c.text)),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: AppText.caption.copyWith(color: c.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: value,
+                onChanged: onChanged,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

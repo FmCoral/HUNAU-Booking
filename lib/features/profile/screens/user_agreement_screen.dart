@@ -14,6 +14,8 @@ class UserAgreementScreen extends StatelessWidget {
 
 **生效日期：2026年11月1日**
 
+---
+
 欢迎使用 Book（以下简称“本软件”或“本服务”）。本协议由您与 Book 运营方（以下简称“我们”）共同订立。请您在使用本服务前仔细阅读并理解本协议。您开始使用本服务，即视为您已同意本协议的全部内容。
 
 ## 一、协议范围与接受
@@ -51,6 +53,8 @@ class UserAgreementScreen extends StatelessWidget {
 ## 五、隐私与数据
 
 我们重视用户信息保护。关于个人信息的收集、使用、存储和保护等事项，适用本软件的《隐私政策》或相关说明。您通过【智慧湘农】账号登录后，我们可能按授权获取并提供服务所必需的信息。您使用本服务即表示您理解并同意相关安排。
+
+此外，本软件会进行匿名活跃度统计：仅在应用启动时接收本地随机生成的匿名标识、应用版本号、运行平台与设备型号，用于了解服务使用情况、排查机型兼容性问题，不包含姓名、学号等个人信息，也不读取设备硬件标识。
 
 ## 六、服务变更、中断与终止
 
@@ -106,16 +110,34 @@ class UserAgreementScreen extends StatelessWidget {
         ),
         styleSheet: MarkdownStyleSheet(
           h1: AppText.pageTitle.copyWith(color: c.text),
+          h1Padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          // 章节标题上方留足空白，长文里层级更清楚。
           h2: AppText.sectionTitle.copyWith(color: c.text),
-          p: AppText.bodyDense.copyWith(color: c.text, height: 1.7),
-          listBullet: AppText.bodyDense.copyWith(color: c.text),
-          strong: AppText.bodyDense.copyWith(
-            color: c.text,
-            fontWeight: FontWeight.w600,
+          h2Padding: const EdgeInsets.only(
+            top: AppSpacing.xxl,
+            bottom: AppSpacing.sm,
           ),
-          blockSpacing: AppSpacing.sm,
+          p: _bodyStyle(c),
+          pPadding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          strong: _bodyStyle(c).copyWith(fontWeight: FontWeight.w600),
+          // 编号与正文左对齐，缩进统一。
+          listIndent: 18,
+          listBullet: _bodyStyle(c),
+          listBulletPadding: const EdgeInsets.only(right: AppSpacing.sm),
+          blockSpacing: AppSpacing.md,
+          horizontalRuleDecoration: BoxDecoration(
+            border: Border(top: BorderSide(color: c.border)),
+          ),
         ),
       ),
+    );
+  }
+
+  static TextStyle _bodyStyle(AppSemanticColors c) {
+    return AppText.bodyDense.copyWith(
+      color: c.text,
+      fontSize: 15,
+      height: 1.75,
     );
   }
 }

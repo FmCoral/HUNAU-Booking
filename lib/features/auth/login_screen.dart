@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../core/auth_scope.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/route_utils.dart';
+import '../profile/screens/user_agreement_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,6 +18,16 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+
+  /// 是否已勾选同意用户协议
+  bool _agreed = false;
+
+  Future<void> _openAgreement() async {
+    await Navigator.push(
+      context,
+      createSlideHorizontalRoute(const UserAgreementScreen()),
+    );
+  }
 
   @override
   void dispose() {
@@ -138,6 +150,52 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ],
                 const SizedBox(height: 40),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: _agreed,
+                        onChanged: isAuthenticating
+                            ? null
+                            : (value) =>
+                                setState(() => _agreed = value ?? false),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                        activeColor: c.brand,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          GestureDetector(
+                            onTap: isAuthenticating
+                                ? null
+                                : () => setState(() => _agreed = !_agreed),
+                            child: Text(
+                              '我已阅读并同意',
+                              style: AppText.caption.copyWith(color: c.textMuted),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: _openAgreement,
+                            child: Text(
+                              '《用户协议》',
+                              style: AppText.caption.copyWith(
+                                color: c.brandText,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
                 SizedBox(
                   width: double.infinity,
                   height: 48,
@@ -165,6 +223,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (!_agreed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先阅读并同意《用户协议》')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     final username = _usernameController.text.trim();
     final password = _passwordController.text;

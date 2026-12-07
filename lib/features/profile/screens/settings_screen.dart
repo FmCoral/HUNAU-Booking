@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/auth_scope.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/route_utils.dart';
+import '../../timetable/services/class_reminder_service.dart';
 import '../../timetable/services/timetable_events.dart';
 import '../../timetable/services/ydjwxt_service.dart';
 import 'dorm_config_screen.dart';
+import 'notification_settings_screen.dart';
 
 /// 设置页：目前提供教务课表同步入口。
 class SettingsScreen extends StatefulWidget {
@@ -19,6 +21,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final YdjwxtService _service = YdjwxtService();
 
   bool _syncing = false;
+
+  Future<void> _openNotificationSettings() async {
+    await Navigator.push(
+      context,
+      createSlideHorizontalRoute(const NotificationSettingsScreen()),
+    );
+  }
 
   Future<void> _openDormConfig() async {
     await Navigator.push(
@@ -42,6 +51,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final result = await _service.syncTimetable(onProgress: (_) {});
       // 通知课表页重新读取本地文件。
       timetableRevision.value++;
+      // 课表变了，课前提醒跟着重排。
+      await ClassReminderService.syncClassReminders();
       messenger.showSnackBar(
         SnackBar(content: Text('同步成功，共 ${result.courseCount} 门课程')),
       );
@@ -67,6 +78,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
           vertical: AppSpacing.lg,
         ),
         children: [
+          Container(
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: AppRadius.cardAll,
+              border: Border.all(color: c.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: _openNotificationSettings,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.notifications_none_rounded,
+                        size: 22,
+                        color: c.brandText,
+                      ),
+                      const SizedBox(width: AppSpacing.lg),
+                      Expanded(
+                        child: Text(
+                          '应用通知',
+                          style: AppText.body.copyWith(color: c.text),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 22,
+                        color: c.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           Container(
             decoration: BoxDecoration(
               color: c.surface,
@@ -162,3 +215,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,7 @@ import 'core/auth_scope.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_screen.dart';
+import 'features/profile/services/balance_reminder_service.dart';
 import 'features/shell/main_shell.dart';
 
 class BookApp extends StatefulWidget {
@@ -15,17 +18,29 @@ class BookApp extends StatefulWidget {
   State<BookApp> createState() => _BookAppState();
 }
 
-class _BookAppState extends State<BookApp> {
+class _BookAppState extends State<BookApp> with WidgetsBindingObserver {
   final AuthController _auth = AuthController();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _auth.restoreSession();
+    // 冷启动也算一次亮屏，直接查一次校园卡余额。
+    unawaited(BalanceReminderService.check());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 每次亮屏（回到前台）刷新余额，低于 5 元且当天没提醒过就发通知。
+    if (state == AppLifecycleState.resumed) {
+      unawaited(BalanceReminderService.check());
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _auth.dispose();
     super.dispose();
   }

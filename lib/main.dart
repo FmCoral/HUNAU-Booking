@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'core/glass/glass_shader.dart';
+import 'core/services/analytics_service.dart';
+import 'features/timetable/services/class_reminder_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,4 +34,10 @@ Future<void> main() async {
   );
 
   runApp(const BookApp());
+
+  // 匿名活跃度打点：用户未关闭开关时，向 analysis.hunau.fmcoral.com 叮一下。
+  unawaited(AnalyticsService.ping());
+
+  // 把未来两周的上课提醒重新排给系统闹钟（开关关闭时只做清理）。
+  unawaited(ClassReminderService.syncClassReminders());
 }
