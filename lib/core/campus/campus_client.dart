@@ -1,0 +1,32 @@
+import 'package:chilleast_core/chilleast_core.dart';
+
+import '../utils/app_logger.dart';
+import 'auth_store_credential_store.dart';
+import 'shared_prefs_key_value_store.dart';
+
+/// 应用级 [CampusApi] 组合根：所有校园网 / 教务 / 一卡通 / 电费 / 热水请求
+/// 共用同一套 [CampusSessionManager] 与 [CampusCookieJar]。
+class CampusClient {
+  CampusClient._();
+
+  static final CampusApi api = CampusApi(
+    keyValueStore: const SharedPrefsKeyValueStore(),
+    credentialStore: AuthStoreCredentialStore(),
+    authGateway: HunauAuthGateway(),
+    logger: _logToAppLogger,
+  );
+
+  static void _logToAppLogger(CampusLogLevel level, String message) {
+    final logger = AppLogger.instance;
+    switch (level) {
+      case CampusLogLevel.debug:
+        logger.d('[chilleast_core] $message');
+      case CampusLogLevel.info:
+        logger.i('[chilleast_core] $message');
+      case CampusLogLevel.warning:
+        logger.w('[chilleast_core] $message');
+      case CampusLogLevel.error:
+        logger.e('[chilleast_core] $message');
+    }
+  }
+}
