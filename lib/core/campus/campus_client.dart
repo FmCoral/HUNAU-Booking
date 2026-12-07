@@ -20,6 +20,9 @@ class CampusClient {
     logger: _logToAppLogger,
   );
 
+  /// 确保底层会话（CookieJar 恢复或 Singleflight 登录）已就绪。
+  static Future<void> ensureReady() => api.ensureAuthenticated();
+
   static void _logToAppLogger(CampusLogLevel level, String message) {
     final logger = AppLogger.instance;
     switch (level) {

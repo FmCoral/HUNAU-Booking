@@ -111,6 +111,7 @@ class _CampusCardScreenState extends State<CampusCardScreen>
     });
 
     try {
+      await CampusClient.ensureReady();
       final info = await CampusClient.api.campusCard.fetchRechargeInfo(
         forceRefresh: true,
       );
@@ -126,7 +127,7 @@ class _CampusCardScreenState extends State<CampusCardScreen>
       setState(() {
         _loading = false;
         _refreshing = false;
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = _formatError(e);
       });
     }
   }
@@ -162,6 +163,7 @@ class _CampusCardScreenState extends State<CampusCardScreen>
 
     setState(() => _paying = true);
     try {
+      await CampusClient.ensureReady();
       final service = CampusClient.api.campusCard;
 
       if (method == PaymentMethod.alipay) {
@@ -202,10 +204,15 @@ class _CampusCardScreenState extends State<CampusCardScreen>
       await _loadInfo();
     } catch (e) {
       _logger.e('Campus card recharge failed: $e');
-      _toast(e.toString().replaceFirst('Exception: ', ''));
+      _toast(_formatError(e));
     } finally {
       if (mounted) setState(() => _paying = false);
     }
+  }
+
+  String _formatError(Object error) {
+    if (error is CampusException) return error.message;
+    return error.toString().replaceFirst('Exception: ', '');
   }
 
   void _toast(String message) {
@@ -262,6 +269,7 @@ class _CampusCardScreenState extends State<CampusCardScreen>
     });
 
     try {
+      await CampusClient.ensureReady();
       final code = await CampusClient.api.campusCard.fetchPaymentCode(
         forceRefresh: force,
       );
@@ -277,7 +285,7 @@ class _CampusCardScreenState extends State<CampusCardScreen>
         _payCodeLoading = false;
         // 已有旧码时继续展示，只在完全没有码时提示错误。
         if (_payCode == null) {
-          _payCodeError = e.toString().replaceFirst('Exception: ', '');
+          _payCodeError = _formatError(e);
         }
       });
     }
