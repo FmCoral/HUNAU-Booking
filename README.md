@@ -43,6 +43,7 @@ Book 是一个轻量 Flutter（Android）应用，面向湖南农业大学在校
 - **WebView**：`flutter_inappwebview`，仅用于登录与支付承载等必要场景。
 - **本地存储**：`shared_preferences`（课表、校园卡、宿舍、头像路径）。
 - **主题**：`lib/core/theme/app_tokens.dart` 统一语义色、间距、圆角与字号，页面内不硬编码色值。
+- **配色约定**：所有按钮统一使用品牌浅绿 `#16A34A`（与底栏选中态一致），深绿 `#166534` 仅作文字强调色，不再用于按钮底色。
 - **加密**：`lib/core/utils/dkyw_crypto.dart` 对校园卡与电费支付请求签名。
 
 ## 4. 目录结构

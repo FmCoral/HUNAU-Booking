@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -35,16 +39,31 @@ class _CampusCardScreenState extends State<CampusCardScreen>
   bool _customActive = false;
   final _amountController = TextEditingController();
 
+  // 付款码
+  bool _payCodeRevealed = false;
+  PaymentCode? _payCode;
+  Uint8List? _qrBytes;
+  bool _payCodeLoading = false;
+  String? _payCodeError;
+  int _payCodeCountdown = 60;
+  Timer? _payCodeTickTimer;
+  Timer? _payCodePollTimer;
+  bool _polling = false;
+  bool _payResultShown = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _bootstrap();
+    _bootPaymentCode();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _payCodeTickTimer?.cancel();
+    _payCodePollTimer?.cancel();
     _amountController.dispose();
     super.dispose();
   }
@@ -53,7 +72,20 @@ class _CampusCardScreenState extends State<CampusCardScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _loadInfo();
+      if (_payCodeRevealed) _loadPaymentCode(force: true, silent: true);
+    } else if (state == AppLifecycleState.paused) {
+      _payCodeTickTimer?.cancel();
+      _payCodePollTimer?.cancel();
     }
+  }
+
+  /// 付款码默认模糊遮挡，点击后才显示出可用的二维码。
+  void _revealPaymentCode() {
+    if (_payCodeRevealed) return;
+    setState(() => _payCodeRevealed = true);
+    _startPayCodeTimers();
+    // 显示时强制换一张新码，避免展示停留过久的旧码。
+    _loadPaymentCode(force: true, silent: true);
   }
 
   Future<void> _bootstrap() async {
@@ -193,6 +225,8 @@ class _CampusCardScreenState extends State<CampusCardScreen>
           children: [
             _buildBalanceCard(context),
             const SizedBox(height: AppSpacing.xxl),
+            _buildPaymentCodeCard(context),
+            const SizedBox(height: AppSpacing.xxl),
             Text(
               '充值金额',
               style: AppText.bodyDense.copyWith(
@@ -209,6 +243,302 @@ class _CampusCardScreenState extends State<CampusCardScreen>
         ),
       ),
       bottomNavigationBar: _buildPaymentBar(context),
+    );
+  }
+
+  Future<void> _bootPaymentCode() async {
+    final cached = CampusCardService.instance.cachedPaymentCode;
+    if (cached != null) {
+      _applyPaymentCode(
+        cached,
+        countdown: CampusCardService.instance.paymentCodeRemainingSeconds(),
+      );
+      // 首帧用缓存秒开，后台再静默换新码。
+      _loadPaymentCode(force: true, silent: true);
+      return;
+    }
+    await _loadPaymentCode(force: true);
+  }
+
+  Future<void> _loadPaymentCode({
+    bool force = false,
+    bool silent = false,
+  }) async {
+    if (_payCodeLoading || !mounted) return;
+    setState(() {
+      _payCodeLoading = true;
+      if (!silent) _payCodeError = null;
+    });
+
+    try {
+      final code = await CampusCardService.instance.fetchPaymentCode(
+        forceRefresh: force,
+      );
+      if (!mounted) return;
+      _applyPaymentCode(
+        code,
+        countdown: CampusCardService.instance.paymentCodeRemainingSeconds(),
+      );
+    } catch (e) {
+      _logger.w('Payment code load failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _payCodeLoading = false;
+        // 已有旧码时继续展示，只在完全没有码时提示错误。
+        if (_payCode == null) {
+          _payCodeError = e.toString().replaceFirst('Exception: ', '');
+        }
+      });
+    }
+  }
+
+  void _applyPaymentCode(PaymentCode code, {required int countdown}) {
+    Uint8List? bytes;
+    try {
+      bytes = base64Decode(code.qrBase64);
+    } catch (_) {
+      bytes = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _payCode = code;
+      _qrBytes = bytes;
+      _payCodeLoading = false;
+      _payCodeError = bytes == null ? '付款码解析失败，请重试' : null;
+      _payCodeCountdown = countdown > 0 ? countdown : 60;
+      _payResultShown = false;
+    });
+    // 未点击查看时只备好二维码，不开始倒计时与状态轮询。
+    if (_payCodeRevealed) _startPayCodeTimers();
+  }
+
+  void _startPayCodeTimers() {
+    _payCodeTickTimer?.cancel();
+    _payCodePollTimer?.cancel();
+
+    _payCodeTickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_payCodeCountdown > 1) {
+        _payCodeCountdown--;
+      } else {
+        // 服务端 60 秒换码，归零后静默换新码。
+        _loadPaymentCode(force: true, silent: true);
+      }
+    });
+
+    _payCodePollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _pollPayStatus(),
+    );
+  }
+
+  Future<void> _pollPayStatus() async {
+    final code = _payCode;
+    if (code == null || _polling || _payResultShown || !mounted) return;
+
+    _polling = true;
+    try {
+      final res =
+          await CampusCardService.instance.queryOrderStatus(code.paycode);
+      if (!mounted) return;
+      if (res['success'] != true) return;
+      final result = res['resultData'];
+      if (result is! Map) return;
+
+      final status = result['status']?.toString();
+      if (status == '1') {
+        _payResultShown = true;
+        _payCodeTickTimer?.cancel();
+        _payCodePollTimer?.cancel();
+        final rawAmount = double.tryParse('${result['txamt'] ?? ''}');
+        final merchant =
+            (result['mercname'] ?? result['merchantName'] ?? '').toString();
+        final payTime = (result['paytime'] ?? '').toString();
+        _showPayResult(
+          success: true,
+          message: [
+            if (rawAmount != null) '支付金额 ¥${(rawAmount / 100).toStringAsFixed(2)}',
+            if (merchant.isNotEmpty) '商户 $merchant',
+            if (payTime.isNotEmpty) '时间 $payTime',
+          ].join('\n'),
+        );
+        await _loadInfo();
+        _loadPaymentCode(force: true, silent: true);
+      } else if (['2', '4', '6', '7'].contains(status)) {
+        _payResultShown = true;
+        _payCodeTickTimer?.cancel();
+        _payCodePollTimer?.cancel();
+        _showPayResult(
+          success: false,
+          message: (result['message'] ?? '支付失败，请重试').toString(),
+        );
+        _loadPaymentCode(force: true, silent: true);
+      }
+    } catch (e) {
+      // 轮询失败静默，下一轮继续。
+      _logger.d('Query pay status failed: $e');
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void _showPayResult({required bool success, required String message}) {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final c = context.colors;
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(
+                success ? Icons.check_circle : Icons.error_outline,
+                color: success ? c.brand : c.danger,
+                size: 22,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(success ? '支付成功' : '支付失败'),
+            ],
+          ),
+          content: Text(
+            message.isEmpty ? (success ? '已完成付款' : '请重试') : message,
+            style: AppText.bodyDense.copyWith(color: c.text),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPaymentCodeCard(BuildContext context) {
+    final c = context.colors;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.card),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: AppRadius.cardAll,
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(Icons.qr_code_2, size: 18, color: c.textMuted),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                '付款码',
+                style: AppText.bodyDense.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: c.text,
+                ),
+              ),
+              const Spacer(),
+              if (_payCodeLoading)
+                Text(
+                  '加载中',
+                  style: AppText.caption.copyWith(color: c.textMuted),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          GestureDetector(
+            onTap: _payCodeRevealed
+                ? (_payCodeLoading ? null : () => _loadPaymentCode(force: true))
+                : _revealPaymentCode,
+            behavior: HitTestBehavior.opaque,
+            child: Stack(
+              children: [
+                Container(
+                  width: 200,
+                  height: 200,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: AppRadius.innerAll,
+                    border: Border.all(color: c.border),
+                  ),
+                  child: _buildPaymentCodeContent(context),
+                ),
+                if (!_payCodeRevealed)
+                  Positioned.fill(
+                    // 内缩 1dp，让方框描边保持可见。
+                    child: Padding(
+                      padding: const EdgeInsets.all(1),
+                      child: _buildPaymentCodeMask(context),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 未点击时的模糊遮挡层，避免付款码常驻可扫。
+  ///
+  /// 覆盖整个付款码方框（含四周留白），圆角与方框保持一致。
+  Widget _buildPaymentCodeMask(BuildContext context) {
+    final c = context.colors;
+    // 必须裁剪 BackdropFilter 的模糊范围，否则会糊到整页。
+    return ClipRRect(
+      borderRadius: AppRadius.innerAll,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          color: Colors.white.withValues(alpha: 0.72),
+          alignment: Alignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.qr_code_2, size: 26, color: c.text),
+              const SizedBox(height: 6),
+              Text(
+                '点击显示',
+                style: AppText.caption.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: c.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPaymentCodeContent(BuildContext context) {
+    final c = context.colors;
+    if (_qrBytes != null) {
+      return Image.memory(_qrBytes!, fit: BoxFit.contain);
+    }
+    if (_payCodeLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.error_outline, size: 32, color: c.danger),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            _payCodeError ?? '付款码获取失败',
+            textAlign: TextAlign.center,
+            style: AppText.caption.copyWith(color: c.textMuted),
+          ),
+          TextButton(
+            onPressed: () => _loadPaymentCode(force: true),
+            child: const Text('重试'),
+          ),
+        ],
+      ),
     );
   }
 

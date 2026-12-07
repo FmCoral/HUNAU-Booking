@@ -34,6 +34,19 @@ class CampusCardInfo {
       );
 }
 
+/// 校园卡付款码：二维码图片（Base64）与一次性支付码。
+class PaymentCode {
+  const PaymentCode({
+    required this.qrBase64,
+    required this.paycode,
+    required this.openid,
+  });
+
+  final String qrBase64;
+  final String paycode;
+  final String openid;
+}
+
 /// 微信充值订单（含微信 H5 支付地址）。
 class WeChatRechargeOrder {
   const WeChatRechargeOrder({
@@ -75,6 +88,11 @@ class CampusCardService {
 
   _CardSession? _session;
 
+  /// 付款码缓存：服务端 60 秒刷新一次，这里 55 秒内直接复用。
+  static const Duration _paymentCodeTtl = Duration(seconds: 55);
+  PaymentCode? _paymentCode;
+  DateTime? _paymentCodeFetchedAt;
+
   /// 读取上次成功获取的余额，用于首帧直接展示。
   Future<CampusCardInfo?> loadCached() async {
     if (_cached != null) return _cached;
@@ -101,6 +119,8 @@ class CampusCardService {
     _cached = null;
     _openid = null;
     _session = null;
+    _paymentCode = null;
+    _paymentCodeFetchedAt = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_storageKey);
@@ -564,6 +584,95 @@ class CampusCardService {
       // 提取失败时退回内置 WebView 打开 mweb_url
     }
     return null;
+  }
+
+  /// 当前有效的付款码缓存（55 秒内且属于当前 openid）。
+  PaymentCode? get cachedPaymentCode {
+    final code = _paymentCode;
+    final at = _paymentCodeFetchedAt;
+    if (code == null || at == null) return null;
+    if (DateTime.now().difference(at) > _paymentCodeTtl) return null;
+    if (code.openid != _openid) return null;
+    return code;
+  }
+
+  /// 付款码剩余有效秒数，用于恢复倒计时。
+  int paymentCodeRemainingSeconds() {
+    final at = _paymentCodeFetchedAt;
+    if (_paymentCode == null || at == null) return 0;
+    return (60 - DateTime.now().difference(at).inSeconds).clamp(0, 60);
+  }
+
+  /// 获取付款码（二维码 Base64 + 一次性支付码）。
+  Future<PaymentCode> fetchPaymentCode({bool forceRefresh = false}) async {
+    if (!forceRefresh) {
+      final cached = cachedPaymentCode;
+      if (cached != null) return cached;
+    }
+
+    var code = await _fetchPaymentCodeOnce();
+    if (code == null) {
+      // 会话可能已失效：清掉后重走一次授权再取。
+      _openid = null;
+      _session = null;
+      code = await _fetchPaymentCodeOnce();
+    }
+    if (code == null) throw Exception('获取付款码失败，请稍后重试');
+
+    _paymentCode = code;
+    _paymentCodeFetchedAt = DateTime.now();
+    return code;
+  }
+
+  Future<PaymentCode?> _fetchPaymentCodeOnce() async {
+    final openid = await ensureCardPayAuthenticated();
+    final session = _session;
+    if (openid == null || session == null) return null;
+
+    final response = await session.getFollowing(
+      '$_finServBase/virtualcard/openVirtualcard?openid=$openid&displayflag=1&id=27',
+      referer: '$_finServBase$_homePath?openid=$openid&usertype=2',
+    );
+    final html = response.data ?? '';
+    if (_looksLikeLogin(html) || html.contains('资源受限')) return null;
+
+    final qrBase64 = RegExp(
+      r'id="qrcode".*?src="data:image/png;base64,(.*?)"',
+      dotAll: true,
+    ).firstMatch(html)?.group(1)?.replaceAll(RegExp(r'\s'), '');
+    final paycode =
+        RegExp(r'id="code"\s+value="(.*?)"').firstMatch(html)?.group(1);
+    if (qrBase64 == null || qrBase64.isEmpty) return null;
+    if (paycode == null || paycode.isEmpty) return null;
+
+    return PaymentCode(qrBase64: qrBase64, paycode: paycode, openid: openid);
+  }
+
+  /// 查询付款码是否已被扫码支付。
+  ///
+  /// `status`：`1` 支付成功，`5` 尚未使用（继续轮询），`2/4/6/7` 支付失败。
+  Future<Map<String, dynamic>> queryOrderStatus(String paycode) async {
+    final openid = await ensureCardPayAuthenticated();
+    final session = _session;
+    if (openid == null || session == null) {
+      throw Exception('校园卡授权失败，请重新登录后再试');
+    }
+
+    final datajson = DkywCrypto.encryptPayload({
+      'paycode': paycode,
+      'openid': openid,
+    });
+    final response = await session.get(
+      '$_finServBase/virtualcard/queryOrderStatus?openid=$openid'
+      '&connect_redirect=1&datajson=${Uri.encodeQueryComponent(datajson)}',
+      referer:
+          '$_finServBase/virtualcard/openVirtualcard?openid=$openid&displayflag=1&id=27',
+      accept: 'application/json, text/javascript, */*; q=0.01',
+    );
+
+    final data = DkywCrypto.decryptServerResponse(response.data);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    throw Exception('查询支付状态失败，请稍后重试');
   }
 
   /// 发送带 DKYW 动态 AES 加解密的充值 POST 请求。

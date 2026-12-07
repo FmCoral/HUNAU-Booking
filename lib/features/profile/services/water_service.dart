@@ -97,6 +97,19 @@ class WaterService {
   static const String _recordsStorageKey = 'cached_water_records';
   static const String _devicesStorageKey = 'water_history_devices';
 
+  /// 记录只保留最近 30 天，避免长期累积占用内存与存储。
+  static const int _retainDays = 30;
+
+  List<WaterRecord> _recentOnly(List<WaterRecord> records) {
+    final cutoff = DateTime.now().subtract(const Duration(days: _retainDays));
+    return records.where((record) {
+      final time = DateTime.tryParse(record.beginTime.replaceFirst(' ', 'T'));
+      // 时间解析失败时保留，避免后台改格式导致记录整屏消失。
+      if (time == null) return true;
+      return !time.isBefore(cutoff);
+    }).toList();
+  }
+
   /// 上次成功拉取的用水记录，用于首帧直接展示。
   Future<List<WaterRecord>> loadCachedRecords() async {
     try {
@@ -105,10 +118,14 @@ class WaterService {
       if (raw == null || raw.isEmpty) return const [];
       final data = jsonDecode(raw);
       if (data is! List) return const [];
-      return data
-          .whereType<Map>()
-          .map((item) => WaterRecord.fromJson(Map<String, dynamic>.from(item)))
-          .toList();
+      return _recentOnly(
+        data
+            .whereType<Map>()
+            .map(
+              (item) => WaterRecord.fromJson(Map<String, dynamic>.from(item)),
+            )
+            .toList(),
+      );
     } catch (_) {
       return const [];
     }
@@ -234,7 +251,7 @@ class WaterService {
     }
   }
 
-  /// 用水记录，按后台返回顺序（最新在前）；成功后覆盖本地缓存。
+  /// 用水记录，按后台返回顺序（最新在前），只保留最近 30 天；成功后覆盖本地缓存。
   Future<List<WaterRecord>> records() async {
     final data = await CampusCardService.instance.postForm(
       _recordsPath,
@@ -244,10 +261,12 @@ class WaterService {
     final list = result['data'];
     if (list is! List) return const [];
 
-    final records = list
-        .whereType<Map>()
-        .map((item) => WaterRecord.fromJson(Map<String, dynamic>.from(item)))
-        .toList();
+    final records = _recentOnly(
+      list
+          .whereType<Map>()
+          .map((item) => WaterRecord.fromJson(Map<String, dynamic>.from(item)))
+          .toList(),
+    );
     await _cacheRecords(records);
     return records;
   }

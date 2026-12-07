@@ -147,7 +147,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: AppRadius.controlAll),
       ),
 
-      // 主按钮：深绿实心 + 白字 + 8 圆角 + 高 48
+      // 主按钮：品牌浅绿实心 + 白字 + 8 圆角 + 高 48
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: c.primaryButtonBg,
@@ -176,7 +176,7 @@ class AppTheme {
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: c.brandText,
+          foregroundColor: c.brand,
           textStyle:
               const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.controlAll),

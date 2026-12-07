@@ -604,6 +604,20 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
             ),
           ),
           if (pageCount > 1) _buildPager(context, page, pageCount),
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: SizedBox(
+              width: double.infinity,
+              child: Text(
+                '默认查询一个月流水',
+                textAlign: TextAlign.center,
+                style: AppText.caption.copyWith(
+                  fontSize: 12,
+                  color: c.textMuted,
+                ),
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -612,30 +626,83 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
   Widget _buildPager(BuildContext context, int page, int pageCount) {
     final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: AppSpacing.md),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          TextButton(
-            onPressed: page > 0
-                ? () => setState(() => _recordPage = page - 1)
-                : null,
-            child: const Text('上一页'),
+          _pagerButton(
+            context,
+            icon: Icons.chevron_left,
+            label: '上一页',
+            enabled: page > 0,
+            onTap: () => setState(() => _recordPage = page - 1),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Text(
               '${page + 1} / $pageCount',
-              style: AppText.caption.copyWith(color: c.textMuted),
+              style: AppText.bodyDense.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: c.text,
+              ),
             ),
           ),
-          TextButton(
-            onPressed: page < pageCount - 1
-                ? () => setState(() => _recordPage = page + 1)
-                : null,
-            child: const Text('下一页'),
+          _pagerButton(
+            context,
+            icon: Icons.chevron_right,
+            label: '下一页',
+            iconAfter: true,
+            enabled: page < pageCount - 1,
+            onTap: () => setState(() => _recordPage = page + 1),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _pagerButton(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required bool enabled,
+    required VoidCallback onTap,
+    bool iconAfter = false,
+  }) {
+    final c = context.colors;
+    final fg = enabled ? c.text : c.textMuted.withValues(alpha: 0.6);
+    final iconWidget = Icon(icon, size: 20, color: fg);
+    final textWidget = Text(
+      label,
+      style: AppText.bodyDense.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: fg,
+      ),
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: AppRadius.controlAll,
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 11,
+          ),
+          decoration: BoxDecoration(
+            color: enabled ? c.surface : c.surfaceSubtle,
+            borderRadius: AppRadius.controlAll,
+            border: Border.all(color: c.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: iconAfter
+                ? [textWidget, const SizedBox(width: 2), iconWidget]
+                : [iconWidget, const SizedBox(width: 2), textWidget],
+          ),
+        ),
       ),
     );
   }

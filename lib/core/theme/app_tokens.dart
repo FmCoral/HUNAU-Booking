@@ -16,7 +16,8 @@ class AppColors {
   static const Color border = Color(0xFFE5E7EB);
   static const Color brand = Color(0xFF16A34A);
   static const Color brandText = Color(0xFF166534);
-  static const Color primaryButtonBg = Color(0xFF166534);
+  /// 主按钮底色：统一使用品牌浅绿，与底部导航栏选中态保持一致。
+  static const Color primaryButtonBg = Color(0xFF16A34A);
   static const Color danger = Color(0xFFDC2626);
   static const Color warning = Color(0xFFD97706);
   static const Color info = Color(0xFF0EA5E9);
