@@ -39,7 +39,12 @@ class _NotificationSettingsScreenState
     final messenger = ScaffoldMessenger.of(context);
     if (value && !await _ensurePermission(messenger)) return;
 
-    await ClassReminderService.setEnabled(value);
+    try {
+      await ClassReminderService.setEnabled(value);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('设置失败，请稍后重试')));
+      return;
+    }
     if (!mounted) return;
     setState(() => _classReminder = value);
   }
@@ -48,7 +53,12 @@ class _NotificationSettingsScreenState
     final messenger = ScaffoldMessenger.of(context);
     if (value && !await _ensurePermission(messenger)) return;
 
-    await BalanceReminderService.setEnabled(value);
+    try {
+      await BalanceReminderService.setEnabled(value);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('设置失败，请稍后重试')));
+      return;
+    }
     if (!mounted) return;
     setState(() => _balanceReminder = value);
 
@@ -57,10 +67,16 @@ class _NotificationSettingsScreenState
   }
 
   Future<bool> _ensurePermission(ScaffoldMessengerState messenger) async {
-    if (await LocalNotificationService.requestPermission()) return true;
-    messenger.showSnackBar(
-      const SnackBar(content: Text('通知权限未开启，请在系统设置中允许 Book 发送通知')),
-    );
+    try {
+      if (await LocalNotificationService.requestPermission()) return true;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('通知权限未开启，请在系统设置中允许 Book 发送通知')),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('通知初始化失败，请重试')),
+      );
+    }
     return false;
   }
 
