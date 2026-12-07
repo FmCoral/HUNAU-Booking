@@ -41,13 +41,8 @@ dependencies:
       url: https://github.com/SoilZhu/chilleast_core.git
       ref: dev
 
-  # 网络与登录（CAS / 超星）
+  # 网络（Web BFF / 公告 / 热水等）
   dio: ^5.4.0
-  cookie_jar: ^4.0.8
-  encrypt: ^5.0.3
-  pointycastle: ^3.7.4
-  crypto: ^3.0.3
-  html: ^0.15.4
 
   # 打开更新下载地址
   url_launcher: ^6.3.2
