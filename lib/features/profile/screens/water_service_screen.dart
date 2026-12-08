@@ -610,7 +610,7 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
             child: SizedBox(
               width: double.infinity,
               child: Text(
-                '默认查询一个月流水',
+                '仅显示本月流水',
                 textAlign: TextAlign.center,
                 style: AppText.caption.copyWith(
                   fontSize: 12,

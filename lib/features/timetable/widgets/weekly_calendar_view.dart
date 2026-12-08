@@ -160,6 +160,8 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
             children: [
               // 星期标题行固定在顶部，不随课程网格滚动
               _buildWeekdayHeader(screenWidth, weekMonday),
+              // 表头与第一行时间（08:00）之间留一点呼吸空间
+              const SizedBox(height: 6),
 
               // 仅课程网格可纵向滚动
               Expanded(
