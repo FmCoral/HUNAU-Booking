@@ -39,7 +39,8 @@ dependencies:
   chilleast_core:
     git:
       url: https://github.com/SoilZhu/chilleast_core.git
-      ref: dev
+      # 固定到具体提交，避免 dev 分支漂移导致构建不可复现
+      ref: 3c1eb9ee2ef9016981e90e891cb54a8e08843001
 
   # 网络（Web BFF / 公告 / 热水等）
   dio: ^5.4.0
