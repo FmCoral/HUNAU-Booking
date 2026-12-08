@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/campus/campus_client.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/app_logger.dart';
+import '../../../core/utils/error_message.dart';
 import '../../../core/utils/route_utils.dart';
 import 'payment_webview_screen.dart';
 
@@ -210,10 +211,7 @@ class _CampusCardScreenState extends State<CampusCardScreen>
     }
   }
 
-  String _formatError(Object error) {
-    if (error is CampusException) return error.message;
-    return error.toString().replaceFirst('Exception: ', '');
-  }
+  String _formatError(Object error) => errorMessage(error);
 
   void _toast(String message) {
     if (!mounted) return;
@@ -255,7 +253,26 @@ class _CampusCardScreenState extends State<CampusCardScreen>
   }
 
   Future<void> _bootPaymentCode() async {
-    await _loadPaymentCode(force: false);
+    final gateway = CampusClient.api.campusCard;
+    final cached =
+        gateway is CampusCardGatewayImpl ? gateway.getCachedPaymentCode() : null;
+    if (cached != null) {
+      _applyPaymentCode(cached, countdown: _paymentCodeRemainingSeconds());
+      // 首帧用缓存秒开，后台再静默换新码。
+      _loadPaymentCode(force: true, silent: true);
+      return;
+    }
+    await _loadPaymentCode(force: true);
+  }
+
+  /// 付款码剩余秒数：只有具体实现类暴露该能力，接口层尚未声明，
+  /// 取不到时按整码 60 秒处理。
+  int _paymentCodeRemainingSeconds() {
+    final gateway = CampusClient.api.campusCard;
+    if (gateway is CampusCardGatewayImpl) {
+      return gateway.paymentCodeRemainingSeconds();
+    }
+    return 60;
   }
 
   Future<void> _loadPaymentCode({
@@ -274,10 +291,7 @@ class _CampusCardScreenState extends State<CampusCardScreen>
         forceRefresh: force,
       );
       if (!mounted) return;
-      _applyPaymentCode(
-        code,
-        countdown: 60,
-      );
+      _applyPaymentCode(code, countdown: _paymentCodeRemainingSeconds());
     } catch (e) {
       _logger.w('Payment code load failed: $e');
       if (!mounted) return;
