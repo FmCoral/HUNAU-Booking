@@ -112,7 +112,7 @@ class _NotificationSettingsScreenState
                 _NotificationSwitchRow(
                   icon: Icons.account_balance_wallet_outlined,
                   title: '余额提醒',
-                  subtitle: '账户余额低于 5 元时提示',
+                  subtitle: '账户余额低于 5 元时提示，每 8 小时最多一次',
                   value: _balanceReminder,
                   onChanged: _toggleBalanceReminder,
                 ),

@@ -9,15 +9,18 @@ import '../../../core/services/local_notification_service.dart';
 /// 本地通知：校园卡余额提醒。
 ///
 /// App 每次亮屏（回到前台）时刷新一次余额，低于 [threshold] 元发一条通知，
-/// 同一天只提醒一次，提醒过后第二天才会继续提示。
+/// 每 8 小时最多提醒一次。
 class BalanceReminderService {
   BalanceReminderService._();
 
   static const String enabledKey = 'notify_balance_reminder';
-  static const String _lastNotifiedKey = 'notify_balance_last_date';
+  static const String _lastNotifiedKey = 'notify_balance_last_time';
 
   /// 提醒阈值（元）
   static const double threshold = 5;
+
+  /// 两次提醒之间的最小间隔
+  static const Duration interval = Duration(hours: 8);
 
   static Future<bool> isEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -37,8 +40,13 @@ class BalanceReminderService {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!(prefs.getBool(enabledKey) ?? false)) return;
-      // 今天已经提醒过，连查询都不必再发。
-      if (prefs.getString(_lastNotifiedKey) == _today()) return;
+      // 距上次提醒不足 8 小时，连查询都不必再发。
+      final lastNotified = prefs.getInt(_lastNotifiedKey) ?? 0;
+      final now = DateTime.now();
+      if (now.millisecondsSinceEpoch - lastNotified <
+          interval.inMilliseconds) {
+        return;
+      }
 
       final info = await CampusClient.api.campusCard.fetchRechargeInfo(
         forceRefresh: true,
@@ -54,15 +62,13 @@ class BalanceReminderService {
         notificationDetails: _details,
         payload: 'balance',
       );
-      await prefs.setString(_lastNotifiedKey, _today());
+      await prefs.setInt(
+        _lastNotifiedKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
     } catch (_) {
       // 网络异常、会话失效时不提醒。
     }
-  }
-
-  static String _today() {
-    final now = DateTime.now();
-    return '${now.year}-${now.month}-${now.day}';
   }
 
   static const NotificationDetails _details = NotificationDetails(
