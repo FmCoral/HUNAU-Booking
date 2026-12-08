@@ -8,6 +8,11 @@ App 内「公告」是软件自己的公告，与学习通通知无关。公告�
 2. 上传到 R2 公共桶，路径固定为 `latest/announcements.json`。
 3. App 打开公告页或下拉刷新，即可看到最新内容。
 
+展示时机有两处：
+
+- **启动弹窗**：每次启动拉取一次，取符合当前版本、且当天没弹过的最新一条。同一条公告当天只弹一次；「不再提示」按 `id` 永久记住；写了 `link` 时主按钮变成「查看」，用外部浏览器打开链接，没写就只是「知道了」。
+- **公告列表**：「我 → 账号 → 公告」进入，下拉刷新即可看到全部公告。
+
 完整地址：
 
 ```
@@ -138,6 +143,7 @@ https://apk.book.hunau.fmcoral.com/latest/announcements.json
 
 - [ ] 浏览器直接打开公告 URL 能看到 JSON
 - [ ] 公告页能拉到数据，置顶条目在最前
+- [ ] 启动时能弹出公告；勾「不再提示」后重启不再弹
 - [ ] 版本定向条目在预期版本上出现 / 不出现
 - [ ] 含 `\n` 的正文在列表显示两行摘要，详情页换行正常
 - [ ] `link` 按钮能跳转到正确地址
@@ -184,4 +190,4 @@ https://apk.book.hunau.fmcoral.com/latest/announcements.json
 }
 ```
 
-可直接参考 `docs/announcements.example.json` 与 `docs/announcements.test.json`，改完上传即可。
+可直接参考仓库里的 `docs/announcements.json`（线上内容）与 `docs/announcements.test.json`（测试数据），改完上传即可。
