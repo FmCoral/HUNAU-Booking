@@ -1,10 +1,10 @@
 import 'dart:async';
 
+import 'package:chilleast_core/chilleast_core.dart' show CourseModel;
 import 'package:flutter/material.dart';
 
 import '../../../core/auth_scope.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../models/course_model.dart';
 import '../services/timetable_events.dart';
 import '../services/timetable_storage.dart';
 import '../services/ydjwxt_service.dart';

@@ -1,9 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/campus/campus_client.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/app_logger.dart';
-import '../models/electricity_model.dart';
-import '../services/electricity_service.dart';
 
 /// 宿舍配置：最多配置两个宿舍，逻辑与牛×5 一致。
 class DormConfigScreen extends StatefulWidget {
@@ -42,7 +42,7 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
 
   Future<void> _init() async {
     for (var slot = 0; slot < _slots.length; slot++) {
-      final saved = await ElectricityService.instance.loadSavedRoom(slot: slot);
+      final saved = await CampusClient.api.electricity.getSavedRoom(slot: slot);
       if (!mounted) return;
       final state = _slots[slot];
       state.saved = saved;
@@ -76,7 +76,7 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
       _error = null;
     });
     try {
-      final areas = await ElectricityService.instance.getAreas();
+      final areas = await CampusClient.api.electricity.getAreas();
       if (!mounted) return;
       setState(() {
         _areas = areas;
@@ -105,7 +105,7 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
     });
     try {
       final buildings =
-          await ElectricityService.instance.getBuildings(areaName);
+          await CampusClient.api.electricity.getBuildings(areaName);
       if (!mounted) return;
       setState(() {
         state.buildings = buildings;
@@ -128,7 +128,7 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
     final state = _slots[slot];
     setState(() => state.loadingRooms = true);
     try {
-      final rooms = await ElectricityService.instance.getRooms(
+      final rooms = await CampusClient.api.electricity.getRooms(
         areaName,
         buildingName,
       );
@@ -206,14 +206,16 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
       roomName: room.name,
       mertype: room.mertype,
     );
-    await ElectricityService.instance.saveRoom(saved, slot: slot);
+    await CampusClient.api.electricity.saveSavedRoom(saved, slot: slot);
+    electricityRevision.value++;
     if (!mounted) return;
     setState(() => state.saved = saved);
     _toast('宿舍 ${slot + 1} 已保存');
   }
 
   Future<void> _clearSlot(int slot) async {
-    await ElectricityService.instance.clearRoom(slot: slot);
+    await CampusClient.api.electricity.clearSavedRoom(slot: slot);
+    electricityRevision.value++;
     if (!mounted) return;
     setState(() {
       final state = _slots[slot];

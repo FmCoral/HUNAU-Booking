@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:path_provider/path_provider.dart';
-
-import '../models/course_model.dart';
 
 /// 课表文件存储管理（仅保留核心查看所需的课程与第一周周一）。
 class TimetableStorage {

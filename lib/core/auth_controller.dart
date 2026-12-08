@@ -1,17 +1,15 @@
 import 'dart:async';
 
+import 'package:chilleast_core/chilleast_core.dart' show CampusException;
 import 'package:flutter/foundation.dart';
 
 import '../features/auth/models/auth_profile.dart';
 import '../features/auth/services/auth_backend.dart';
 import '../features/auth/services/native_login.dart';
-import '../features/profile/services/campus_card_service.dart';
-import '../features/profile/services/electricity_service.dart';
 import '../features/timetable/services/timetable_storage.dart';
+import 'campus/campus_client.dart';
 import 'exceptions/app_exceptions.dart';
-import 'network/auth_cookies.dart';
 import 'services/auth_store.dart';
-import 'services/ydjwxt_auth_service.dart';
 
 /// 登录态管理：本地保存凭据与资料，重启后先渲染资料再静默重登。
 class AuthController extends ChangeNotifier {
@@ -82,10 +80,12 @@ class AuthController extends ChangeNotifier {
         await _store.saveCredentials(username: username, password: password);
         // 显式登录视为账号切换：清掉上一个账号的余额与宿舍缓存，
         // 并让仍在飞行中的旧请求结果失效。
-        await CampusCardService.instance.clearSession();
-        await ElectricityService.instance.clearAll();
+        await CampusClient.api.campusCard.clearSession();
+        await CampusClient.api.electricity.clearAllSavedRooms();
       }
       await _store.saveProfile(profile);
+    } on CampusException catch (error) {
+      _errorMessage = error.message;
     } on AppException catch (error) {
       _errorMessage = error.message;
     } catch (_) {
@@ -99,14 +99,14 @@ class AuthController extends ChangeNotifier {
   Future<void> logout() async {
     if (_web) {
       await _bff.logout();
+    } else {
+      await CampusClient.api.logout(clearCredentials: true);
     }
     await _store.clear();
     // 清掉与账号绑定的本地数据，避免切换账号后看到上一个人的课表。
     await TimetableStorage().clear();
-    YdjwxtAuthService().clearToken();
-    AuthCookies.clear();
-    await CampusCardService.instance.clearSession();
-    await ElectricityService.instance.clearAll();
+    await CampusClient.api.campusCard.clearSession();
+    await CampusClient.api.electricity.clearAllSavedRooms();
     _user = null;
     _errorMessage = null;
     notifyListeners();

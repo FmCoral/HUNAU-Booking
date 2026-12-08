@@ -1,7 +1,6 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
-import '../models/course_model.dart';
 import '../utils/date_calculator.dart';
-import '../utils/week_parser.dart';
 import '../utils/course_color_utils.dart';
 import '../../../core/glass/glass_bottom_nav.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -582,9 +581,10 @@ class _SingleCourseDetailDialogState extends State<_SingleCourseDetailDialog> {
           _buildDetailRow(context.l10n.classroom, widget.course.classroom),
           _buildDetailRow(
             context.l10n.weeksLabel,
-            WeekParser.formatWeeksLocalized(
-              context,
-              WeekParser.parseWeeks(widget.course.weeks),
+            context.l10n.weeksRange(
+              WeekParser.formatWeeksRange(
+                WeekParser.parseWeeks(widget.course.weeks),
+              ),
             ),
           ),
           _buildDetailRow(
@@ -722,9 +722,10 @@ class _ConflictingCoursesDialogState extends State<_ConflictingCoursesDialog> {
           _buildRow(context.l10n.classroom, current.classroom),
           _buildRow(
             context.l10n.weeksLabel,
-            WeekParser.formatWeeksLocalized(
-              context,
-              WeekParser.parseWeeks(current.weeks),
+            context.l10n.weeksRange(
+              WeekParser.formatWeeksRange(
+                WeekParser.parseWeeks(current.weeks),
+              ),
             ),
           ),
           _buildRow(

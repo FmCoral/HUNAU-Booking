@@ -1,10 +1,10 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/campus/campus_client.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/app_logger.dart';
-import '../models/electricity_model.dart';
-import '../services/electricity_service.dart';
 
 class DormRechargeTarget {
   const DormRechargeTarget({required this.slot, required this.room});
@@ -35,7 +35,7 @@ class _DormRechargeScreenState extends State<DormRechargeScreen>
   static const List<double> _presetAmounts = [10, 20, 50, 100];
 
   late int _slot;
-  ElectricityBalanceInfo? _balance;
+  ElectricityBalance? _balance;
   double? _selectedAmount = 10;
   bool _customActive = false;
   final _amountController = TextEditingController();
@@ -72,7 +72,7 @@ class _DormRechargeScreenState extends State<DormRechargeScreen>
   }
 
   Future<void> _bootstrap() async {
-    final cached = await ElectricityService.instance.loadCachedBalance(
+    final cached = await CampusClient.api.electricity.getSavedBalance(
       slot: _slot,
     );
     if (!mounted) return;
@@ -92,7 +92,7 @@ class _DormRechargeScreenState extends State<DormRechargeScreen>
       _balance = null;
       _loading = true;
     });
-    final cached = await ElectricityService.instance.loadCachedBalance(
+    final cached = await CampusClient.api.electricity.getSavedBalance(
       slot: slot,
     );
     if (!mounted) return;
@@ -103,8 +103,11 @@ class _DormRechargeScreenState extends State<DormRechargeScreen>
   Future<void> _loadBalance() async {
     final slot = _slot;
     try {
-      final balance = await ElectricityService.instance.getBalance(
-        _room,
+      final balance = await CampusClient.api.electricity.getBalance(
+        areaName: _room.areaName,
+        buildingName: _room.buildingName,
+        roomId: _room.roomId,
+        mertype: _room.mertype,
         slot: slot,
       );
       if (!mounted || _slot != slot) return;
@@ -151,9 +154,14 @@ class _DormRechargeScreenState extends State<DormRechargeScreen>
 
     setState(() => _paying = true);
     try {
-      final success = await ElectricityService.instance.recharge(
-        room: _room,
+      final success = await CampusClient.api.electricity.recharge(
+        areaName: _room.areaName,
+        buildingName: _room.buildingName,
+        roomId: _room.roomId,
+        roomName: _room.roomName,
+        mertype: _room.mertype,
         amount: amount,
+        slot: _slot,
       );
       if (!mounted) return;
       if (!success) {

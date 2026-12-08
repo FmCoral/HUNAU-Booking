@@ -1,15 +1,14 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/auth_scope.dart';
+import '../../core/campus/campus_client.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/route_utils.dart';
 import 'screens/account_screen.dart';
 import 'screens/campus_card_screen.dart';
 import 'screens/dorm_recharge_screen.dart';
 import 'screens/water_service_screen.dart';
-import 'models/electricity_model.dart';
-import 'services/campus_card_service.dart';
-import 'services/electricity_service.dart';
 
 /// 「我」页：顶部展示校园卡余额，其余留白；
 /// 账号信息与设置在右上角设置入口内。
@@ -27,7 +26,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _error;
 
   final List<SavedElectricityRoom?> _dorms = [null, null];
-  final List<ElectricityBalanceInfo?> _eleBalances = [null, null];
+  final List<ElectricityBalance?> _eleBalances = [null, null];
   bool _eleLoading = false;
 
   @override
@@ -45,7 +44,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _bootstrap() async {
-    final cached = await CampusCardService.instance.loadCached();
+    final cached = await CampusClient.api.campusCard.getStoredCardInfo();
     if (!mounted) return;
     if (cached != null) {
       setState(() => _info = cached);
@@ -63,7 +62,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _error = null;
     });
     try {
-      final info = await CampusCardService.instance.refresh();
+      final info = await CampusClient.api.campusCard.fetchRechargeInfo(
+        forceRefresh: true,
+      );
       if (!mounted) return;
       setState(() => _info = info);
     } catch (error) {
@@ -112,11 +113,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (_eleLoading) return;
 
     final rooms = <SavedElectricityRoom?>[];
-    final cachedBalances = <ElectricityBalanceInfo?>[];
+    final cachedBalances = <ElectricityBalance?>[];
     for (var slot = 0; slot < _dorms.length; slot++) {
-      rooms.add(await ElectricityService.instance.loadSavedRoom(slot: slot));
+      rooms.add(await CampusClient.api.electricity.getSavedRoom(slot: slot));
       cachedBalances.add(
-        await ElectricityService.instance.loadCachedBalance(slot: slot),
+        await CampusClient.api.electricity.getSavedBalance(slot: slot),
       );
     }
     if (!mounted) return;
@@ -143,8 +144,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final room = rooms[slot];
       if (room == null) continue;
       try {
-        final balance = await ElectricityService.instance.getBalance(
-          room,
+        final balance = await CampusClient.api.electricity.getBalance(
+          areaName: room.areaName,
+          buildingName: room.buildingName,
+          roomId: room.roomId,
+          mertype: room.mertype,
           slot: slot,
         );
         if (!mounted) return;
