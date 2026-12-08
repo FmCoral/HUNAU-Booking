@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/app_constants.dart';
+import '../theme/app_tokens.dart';
 import '../utils/route_utils.dart';
 import '../widgets/update_screen.dart';
 import 'update_installer.dart';
@@ -94,41 +95,88 @@ class UpdateService {
     }
   }
 
-  /// 启动后自动检查：仅在发现新版本时提示，失败静默。
+  /// 启动后自动检查：仅在发现新版本时弹窗提示，失败静默。
   static Future<void> checkUpdate(BuildContext context) async {
     try {
       final info = await fetchUpdate();
       if (!info.hasUpdate || !context.mounted) return;
 
-      final navigator = Navigator.of(context);
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('🚀 发现新版本 v${info.latestVersion}，点击查看详情'),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(
-            label: '查看',
-            onPressed: () => navigator.push(
-              createSlideUpRoute(
-                UpdateScreen(
-                  version: info.latestVersion,
-                  releaseNotes: info.releaseNotes,
-                  downloadUrl: AppConstants.updateDownloadUrl,
+      // 已有其它弹窗（如公告）在前台时不叠加，本次跳过
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+
+      final notes = _formatReleaseNotes(info.releaseNotes);
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('发现新版本 v${info.latestVersion}'),
+          content: notes.isEmpty
+              ? null
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 300),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '更新内容',
+                          style: AppText.bodyDense.copyWith(
+                            color: dialogContext.colors.text,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          notes,
+                          style: AppText.bodyDense.copyWith(
+                            color: dialogContext.colors.textMuted,
+                            height: 1.7,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('以后再说'),
             ),
-          ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.push(
+                  context,
+                  createSlideUpRoute(
+                    UpdateScreen(
+                      version: info.latestVersion,
+                      releaseNotes: info.releaseNotes,
+                      downloadUrl: AppConstants.updateDownloadUrl,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('查看'),
+            ),
+          ],
         ),
-      );
-      // 无障碍导航（读屏开启/关闭动画）时 SnackBar 不会自动消失，兜底 5 秒后关闭
-      Future<void>.delayed(
-        const Duration(seconds: 5),
-        () => messenger.hideCurrentSnackBar(),
       );
     } catch (_) {
       // 自动检查失败不打扰用户。
     }
+  }
+
+  /// 把 notes 里以 `- ` 开头的条目转成「• 」并去掉 Markdown 标题符号，
+  /// 让纯文本弹窗里也能正常阅读。
+  static String _formatReleaseNotes(String raw) {
+    return raw
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .map((line) => line.replaceFirst(RegExp(r'^#{1,6}\s+'), ''))
+        .map((line) => line.startsWith('- ') ? '• ${line.substring(2)}' : line)
+        .join('\n');
   }
 
   static String _networkMessage(DioException error) {

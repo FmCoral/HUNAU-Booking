@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/glass/glass.dart';
 import '../../core/services/update_service.dart';
+import '../notice/services/announcement_service.dart';
 import '../profile/profile_screen.dart';
 import '../timetable/screens/timetable_screen.dart';
 
@@ -18,10 +19,16 @@ class _MainShellState extends State<MainShell> {
   int _index = 0;
   final PageController _pageController = PageController();
   Timer? _updateTimer;
+  Timer? _noticeTimer;
 
   @override
   void initState() {
     super.initState();
+    // 先弹公告（每天最多一次），再检查更新，避免两个弹窗叠在一起。
+    _noticeTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      AnnouncementService.instance.checkAndShow(context);
+    });
     // 与牛×5 一致：进入主界面 3 秒后自动检查更新，失败静默。
     _updateTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
@@ -32,6 +39,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _updateTimer?.cancel();
+    _noticeTimer?.cancel();
     _pageController.dispose();
     super.dispose();
   }
