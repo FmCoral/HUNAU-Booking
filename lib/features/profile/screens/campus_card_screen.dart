@@ -499,7 +499,8 @@ class _CampusCardScreenState extends State<CampusCardScreen>
   ///
   /// 覆盖整个付款码方框（含四周留白），圆角与方框保持一致。
   Widget _buildPaymentCodeMask(BuildContext context) {
-    final c = context.colors;
+    // 遮挡提示固定使用亮色外观：白底 + 深色文字，深色模式下也保持一致可读
+    final tipColor = AppSemanticColors.light.text;
     // 必须裁剪 BackdropFilter 的模糊范围，否则会糊到整页。
     return ClipRRect(
       borderRadius: AppRadius.innerAll,
@@ -511,13 +512,13 @@ class _CampusCardScreenState extends State<CampusCardScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.qr_code_2, size: 26, color: c.text),
+              Icon(Icons.qr_code_2, size: 26, color: tipColor),
               const SizedBox(height: 6),
               Text(
                 '点击显示',
                 style: AppText.caption.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: c.text,
+                  color: tipColor,
                 ),
               ),
             ],
