@@ -82,6 +82,7 @@ class AuthController extends ChangeNotifier {
         // 并让仍在飞行中的旧请求结果失效。
         await CampusClient.api.campusCard.clearSession();
         await CampusClient.api.electricity.clearAllSavedRooms();
+        electricityRevision.value++;
       }
       await _store.saveProfile(profile);
     } on CampusException catch (error) {
@@ -107,6 +108,7 @@ class AuthController extends ChangeNotifier {
     await TimetableStorage().clear();
     await CampusClient.api.campusCard.clearSession();
     await CampusClient.api.electricity.clearAllSavedRooms();
+    electricityRevision.value++;
     _user = null;
     _errorMessage = null;
     notifyListeners();
