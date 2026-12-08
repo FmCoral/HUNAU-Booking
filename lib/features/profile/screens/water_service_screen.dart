@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/app_logger.dart';
+import '../../../core/utils/error_message.dart';
 import '../services/water_service.dart';
 
 enum _WaterStage { idle, using, ended }
@@ -117,7 +118,7 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       HapticFeedback.heavyImpact();
-      _showError('开阀失败', e.toString().replaceFirst('Exception: ', ''));
+      _showError('开阀失败', errorMessage(e));
     }
   }
 
@@ -142,7 +143,7 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       HapticFeedback.heavyImpact();
-      _showError('结束失败', e.toString().replaceFirst('Exception: ', ''));
+      _showError('结束失败', errorMessage(e));
     }
   }
 
@@ -184,7 +185,7 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
       if (!mounted) return;
       setState(() {
         _loadingRecords = false;
-        _recordsError = e.toString().replaceFirst('Exception: ', '');
+        _recordsError = errorMessage(e);
       });
     }
   }

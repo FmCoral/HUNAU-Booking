@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/error_message.dart';
 import '../../../core/utils/route_utils.dart';
 import '../models/announcement.dart';
 import '../services/announcement_service.dart';
@@ -42,7 +43,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = errorMessage(e);
         _loading = false;
       });
     }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../../core/campus/campus_client.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/app_logger.dart';
+import '../../../core/utils/error_message.dart';
 
 class DormRechargeTarget {
   const DormRechargeTarget({required this.slot, required this.room});
@@ -174,7 +175,7 @@ class _DormRechargeScreenState extends State<DormRechargeScreen>
     } catch (e) {
       _logger.e('Dorm recharge failed: $e');
       if (!mounted) return;
-      _toast(e.toString().replaceFirst('Exception: ', ''));
+      _toast(errorMessage(e));
     } finally {
       if (mounted) setState(() => _paying = false);
     }

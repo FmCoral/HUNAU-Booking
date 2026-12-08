@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/auth_scope.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/error_message.dart';
 import '../../../core/utils/route_utils.dart';
 import '../../timetable/services/class_reminder_service.dart';
 import '../../timetable/services/timetable_events.dart';
@@ -57,7 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SnackBar(content: Text('同步成功，共 ${result.courseCount} 门课程')),
       );
     } catch (e) {
-      final message = e.toString().replaceFirst('Exception: ', '');
+      final message = errorMessage(e);
       messenger.showSnackBar(SnackBar(content: Text('同步失败：$message')));
     } finally {
       if (mounted) {

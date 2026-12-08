@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/campus/campus_client.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/app_logger.dart';
+import '../../../core/utils/error_message.dart';
 
 /// 宿舍配置：最多配置两个宿舍，逻辑与牛×5 一致。
 class DormConfigScreen extends StatefulWidget {
@@ -87,7 +88,7 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
       if (!mounted) return;
       setState(() {
         _loadingAreas = false;
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = errorMessage(e);
       });
     }
   }
@@ -115,7 +116,7 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
       _logger.w('Load electricity buildings failed: $e');
       if (!mounted) return;
       setState(() => state.loadingBuildings = false);
-      _toast(e.toString().replaceFirst('Exception: ', ''));
+      _toast(errorMessage(e));
     }
   }
 
@@ -149,7 +150,7 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
       _logger.w('Load electricity rooms failed: $e');
       if (!mounted) return;
       setState(() => state.loadingRooms = false);
-      _toast(e.toString().replaceFirst('Exception: ', ''));
+      _toast(errorMessage(e));
     }
   }
 
@@ -207,6 +208,8 @@ class _DormConfigScreenState extends State<DormConfigScreen> {
       mertype: room.mertype,
     );
     await CampusClient.api.electricity.saveSavedRoom(saved, slot: slot);
+    // 换房间后旧房间的余额缓存必须清掉，否则「我」页会继续显示上一个宿舍的余额。
+    await CampusClient.api.electricity.clearSavedBalance(slot: slot);
     electricityRevision.value++;
     if (!mounted) return;
     setState(() => state.saved = saved);

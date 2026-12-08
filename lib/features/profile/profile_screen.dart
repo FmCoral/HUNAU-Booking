@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/auth_scope.dart';
 import '../../core/campus/campus_client.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/error_message.dart';
 import '../../core/utils/route_utils.dart';
 import 'screens/account_screen.dart';
 import 'screens/campus_card_screen.dart';
@@ -70,7 +71,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _error = errorMessage(error);
       });
       // 冷启动时静默重登可能还没写完 Cookie，自动补试一次。
       if (_info == null && !_retried) {
