@@ -12,15 +12,15 @@
 
 | 登录 | 课表 | 我 |
 | --- | --- | --- |
-| ![登录](docs/images/02-login.png) | ![课表](docs/images/01-timetable.png) | ![我](docs/images/03-profile.png) |
+| ![登录](docs/images/01-login.png) | ![课表](docs/images/02-timetable.png) | ![我](docs/images/03-profile.png) |
 
 | 校园卡 | 宿舍用水 | 账号 |
 | --- | --- | --- |
 | ![校园卡](docs/images/04-campus-card.png) | ![宿舍用水](docs/images/05-water.png) | ![账号](docs/images/06-account.png) |
 
-| 通用设置 | 应用通知 | |
-| --- | --- | --- |
-| ![通用设置](docs/images/07-settings.png) | ![应用通知](docs/images/08-notification.png) | |
+| 通用设置 | 应用通知 |
+| --- | --- |
+| ![通用设置](docs/images/07-settings.png) | ![应用通知](docs/images/08-notification.png) |
 
 ---
 
