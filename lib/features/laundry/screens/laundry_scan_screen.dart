@@ -71,14 +71,18 @@ class _LaundryScanScreenState extends State<LaundryScanScreen> {
         );
         if (!mounted) return;
       }
-      final uri = LaundryService.orderUri(token);
+      final uri = isWasher
+          ? LaundryService.purchaseUri(device.id)
+          : LaundryService.orderUri(token);
       await Navigator.push(
         context,
         createSlideHorizontalRoute(
           LaundryWebviewScreen(
             url: uri,
             title: device.categoryName.isEmpty ? '胖乖洗衣' : device.categoryName,
-            userAgent: LaundryService.alipayUserAgent,
+            userAgent: isWasher
+                ? LaundryService.appUserAgent
+                : LaundryService.alipayUserAgent,
           ),
         ),
       );

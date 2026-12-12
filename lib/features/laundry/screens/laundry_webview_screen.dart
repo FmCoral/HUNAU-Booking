@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -5,6 +7,107 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/route_utils.dart';
 import '../services/laundry_service.dart';
+
+/// 接管官方页面的原生支付桥。
+///
+/// 页面按 UA 认出「官方 App」环境后，选时长、下单都在页面内完成，最后一步
+/// 调用原生桥 `chargingPilePay` 交给 App 收款。WebView 里没有原生实现，
+/// 这里接管这次调用，把订单交给 Flutter 唤起支付宝小程序付款页，
+/// 其余时间页面完全照常运行。
+const String _payBridgeScript = r'''
+(function () {
+  if (window.__laundryPayBridge) return;
+  window.__laundryPayBridge = true;
+
+  var readToken = function () {
+    try { return localStorage.getItem('token') || ''; } catch (e) { return ''; }
+  };
+
+  // 官方页面把可选支付方式缓存在 localStorage，缺省时付款页不会预选任何
+  // 方式，要用户再点一次。这里固定只留支付宝，并在付款页出现时自动选中。
+  try {
+    localStorage.setItem('allowPayTypes', JSON.stringify([{
+      payType: 1,
+      url: 'alipay/tradeNo',
+      imgUrl: 'https://static.qiekj.com/h5/miniApp/pay/icon_alipay.png',
+      payName: '支付宝'
+    }]));
+    localStorage.setItem('payType', '1');
+  } catch (e) {}
+
+  // 每个页面只替用户选一次：之后用户手动改选余额等不再干预。
+  var pickedUrl = '';
+  var selectAlipay = function () {
+    var url = location.pathname + location.search;
+    if (pickedUrl === url) return;
+    var box = document.querySelector('.cmp-payment-method-wrapper');
+    if (!box) return;
+    if (box.querySelector('.icon-xuanzhongx')) return;
+    var item = box.querySelector('[data-item="1"]');
+    if (!item) return;
+    pickedUrl = url;
+    item.click();
+  };
+  var startAutoSelect = function () {
+    selectAlipay();
+    new MutationObserver(selectAlipay).observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startAutoSelect);
+  } else {
+    startAutoSelect();
+  }
+
+  var chargingPilePay = function (json) {
+    var data = {};
+    try { data = JSON.parse(json || '{}') || {}; } catch (e) { data = {}; }
+    data.token = readToken();
+    // 订单类型只在创建订单的响应里，付款页需要，取不到时按单次订单处理。
+    data.tradeType = window.__laundryTradeType || 1;
+    try {
+      window.flutter_inappwebview.callHandler('laundryPay', data);
+    } catch (e) {}
+  };
+
+  window.quekeApi = new Proxy({}, {
+    get: function (target, key) {
+      if (typeof key !== 'string') return undefined;
+      if (key === 'chargingPilePay') return chargingPilePay;
+      return function () {};
+    }
+  });
+
+  // App 环境下部分桥方法用 prompt 同步返回，未实现时按官方约定回该标记，
+  // 页面会退回 H5 自己的接口；token 在 localStorage 里，不依赖原生提供。
+  window.prompt = function (name) {
+    if (name === 'getUserInfo') return JSON.stringify({ token: readToken() });
+    return 'undefineMehtod';
+  };
+
+  var rawOpen = XMLHttpRequest.prototype.open;
+  var rawSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__laundryUrl = String(url || '');
+    return rawOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    var xhr = this;
+    if (/trade\/create|order\/add/.test(xhr.__laundryUrl || '')) {
+      xhr.addEventListener('load', function () {
+        try {
+          var body = JSON.parse(xhr.responseText);
+          var data = body && body.data ? body.data : body;
+          if (data && data.tradeType) window.__laundryTradeType = data.tradeType;
+        } catch (e) {}
+      });
+    }
+    return rawSend.apply(this, arguments);
+  };
+})();
+''';
 
 /// 打开胖乖官方登录页，返回是否已登录。
 ///
@@ -32,8 +135,8 @@ Future<bool> openLaundryLogin(BuildContext context) async {
 
 /// 胖乖洗衣页面承载：打开官方选时长 / 下单页面。
 ///
-/// 登录、选时长、支付都在官方页面内完成；`weixin://`、`alipays://`
-/// 等自定义 scheme 交给系统唤起对应 App。
+/// 选时长和下单都在官方页面内完成，只有付款这一步跳支付宝小程序；
+/// `weixin://`、`alipays://` 等自定义 scheme 交给系统唤起对应 App。
 class LaundryWebviewScreen extends StatefulWidget {
   const LaundryWebviewScreen({
     super.key,
@@ -60,12 +163,89 @@ class LaundryWebviewScreen extends StatefulWidget {
   State<LaundryWebviewScreen> createState() => _LaundryWebviewScreenState();
 }
 
-class _LaundryWebviewScreenState extends State<LaundryWebviewScreen> {
+class _LaundryWebviewScreenState extends State<LaundryWebviewScreen>
+    with WidgetsBindingObserver {
   InAppWebViewController? _webView;
 
   bool _loading = true;
   double _progress = 0;
   bool _closed = false;
+
+  /// 正在唤起支付宝，避免重复点击生成多个支付请求。
+  bool _paying = false;
+
+  /// 已跳到支付宝付款，回到本 App 时刷新页面看订单状态。
+  bool _waitingPayReturn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_waitingPayReturn) return;
+    _waitingPayReturn = false;
+    _webView?.reload();
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  /// 官方页面要付款时调用：把订单交给支付宝小程序付款页。
+  ///
+  /// 选时长和下单都已在页面内完成，这里只补齐唤起支付宝需要的两个参数：
+  /// `storageKey`（订单信息缓存）和用户 token。
+  Future<void> _payWithAlipay(Map<String, dynamic> payload) async {
+    if (_paying) return;
+    final token = (payload['token'] ?? '').toString();
+    final orderId = (payload['orderId'] ?? '').toString();
+    final orderNo = (payload['orderNo'] ?? '').toString();
+    if (token.isEmpty || orderId.isEmpty || orderNo.isEmpty) {
+      _toast('订单信息不完整，请重新下单');
+      return;
+    }
+
+    setState(() => _paying = true);
+    try {
+      final storageKey = await LaundryService.cacheAlipayOrder(
+        orderType: int.tryParse('${payload['tradeType']}') ?? 1,
+        orderId: orderId,
+        orderNo: orderNo,
+        totalBalance: '${payload['totalBalance'] ?? ''}',
+        payPrice: '${payload['payPrice'] ?? ''}',
+        token: token,
+      );
+      final uri = LaundryService.alipayPaymentUri(
+        storageKey: storageKey,
+        token: token,
+      );
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) {
+        _toast('未能唤起支付宝，请确认已安装支付宝');
+        return;
+      }
+      _waitingPayReturn = true;
+    } on LaundryException catch (e) {
+      _toast(e.message);
+    } catch (e) {
+      debugPrint('[laundry] 唤起支付宝失败 $e');
+      _toast('打开支付宝失败，请重试');
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
 
   /// 把官方页面 localStorage 里的登录 token 取回来存下。
   ///
@@ -114,7 +294,25 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen> {
         children: [
           InAppWebView(
             initialUrlRequest: URLRequest(url: WebUri(widget.url.toString())),
-            onWebViewCreated: (controller) => _webView = controller,
+            onWebViewCreated: (controller) {
+              _webView = controller;
+              controller.addJavaScriptHandler(
+                handlerName: 'laundryPay',
+                callback: (args) {
+                  final first = args.isEmpty ? null : args.first;
+                  if (first is Map) {
+                    _payWithAlipay(Map<String, dynamic>.from(first));
+                  }
+                  return null;
+                },
+              );
+            },
+            initialUserScripts: UnmodifiableListView([
+              UserScript(
+                source: _payBridgeScript,
+                injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+              ),
+            ]),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
               supportMultipleWindows: false,
@@ -177,6 +375,16 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen> {
                 value: _progress > 0 && _progress < 1 ? _progress : null,
                 minHeight: 2,
                 color: c.brandText,
+              ),
+            ),
+          if (_paying)
+            ColoredBox(
+              color: Colors.black26,
+              child: Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: c.brandText,
+                ),
               ),
             ),
         ],

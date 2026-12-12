@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -217,6 +218,15 @@ class LaundryService {
     }
   }
 
+  /// 选时长页地址：官方 H5 的洗衣机下单入口。
+  static Uri purchaseUri(String goodsId) {
+    return Uri.https(
+      Uri.parse(h5Base).host,
+      '/pages/newGoodsWash/newGoodsWash/newGoodsWash',
+      {'goodsId': goodsId},
+    );
+  }
+
   /// 下单与支付入口：官方扫码页，付款交给支付宝小程序。
   ///
   /// 官方页按 UA 判断运行环境：带 `AlipayClient` 且带 `passDownload=1` 时，
@@ -228,6 +238,74 @@ class LaundryService {
       'NQT': token,
       'passDownload': '1',
     });
+  }
+
+  /// 支付宝小程序 appId（胖乖官方小程序）。
+  static const String alipayMiniAppId = '2018072460764274';
+
+  /// 把已创建的订单写进官方缓存，换回支付宝小程序付款页要的 storageKey。
+  ///
+  /// 官方 App 在付款前调 `common/cacheUrlData`（code=2）缓存订单信息，
+  /// 再把返回的 storageKey 交给小程序付款页，页面据此展示金额并扣款。
+  static Future<String> cacheAlipayOrder({
+    required int orderType,
+    required String orderId,
+    required String orderNo,
+    required String totalBalance,
+    required String payPrice,
+    required String token,
+  }) async {
+    final json = jsonEncode({
+      'orderType': orderType,
+      'orderId': orderId,
+      'orderNo': orderNo,
+      'totalBalance': num.tryParse(totalBalance) ?? 0,
+      'payPrice': num.tryParse(payPrice) ?? 0,
+    });
+    final Response<dynamic> response;
+    try {
+      response = await _dio.post<dynamic>(
+        'common/cacheUrlData',
+        data: {'code': '2', 'json': json, 'token': token},
+        options: Options(
+          contentType: Headers.formUrlEncodedContentType,
+          headers: {'phoneBrand': 'other'},
+        ),
+      );
+    } on DioException catch (e) {
+      _log('cacheUrlData 网络失败 ${e.type.name}');
+      throw LaundryException('网络异常，请重试', step: 'common/cacheUrlData');
+    }
+
+    final body = response.data;
+    final code = body is Map ? (body['code'] ?? -1) : -1;
+    final data = body is Map ? body['data'] : null;
+    _log('cacheUrlData 返回 code=$code');
+    if (code != 0 || data is! String || data.isEmpty) {
+      throw LaundryException(
+        (body is Map ? body['msg'] : null)?.toString() ?? '支付信息生成失败，请重试',
+        step: 'common/cacheUrlData',
+        code: code is int ? code : null,
+      );
+    }
+    return data;
+  }
+
+  /// 唤起支付宝小程序付款页的深链。
+  ///
+  /// 参数和官方 App 一致：`appPayToken` 是用户 token，`businessType=2` 表示
+  /// 洗衣机订单，`storageKey` 指向上面缓存的订单信息。
+  static Uri alipayPaymentUri({
+    required String storageKey,
+    required String token,
+  }) {
+    final query = Uri.encodeComponent(
+      'appPayToken=$token&businessType=2&storageKey=$storageKey',
+    );
+    return Uri.parse(
+      'alipays://platformapi/startapp?appId=$alipayMiniAppId'
+      '&page=pages/appPayment/payment/payment&query=$query',
+    );
   }
 
   /// 官方手机号 + 验证码登录页。
@@ -247,6 +325,11 @@ class LaundryService {
       'Mozilla/5.0 (Linux; U; Android 12; zh-CN) AppleWebKit/537.36 (KHTML, like Gecko) '
       'Version/4.0 Chrome/115.0.0.0 Mobile Safari/537.36 '
       'AlipayClient/10.5.60.6000 Language/zh-Hans Region/CN';
+
+  /// 官方 App 的 UA：官方页面只在自家 App 环境下只放行支付宝。
+  static const String appUserAgent =
+      'Mozilla/5.0 (Linux; Android 12; zh-CN) AppleWebKit/537.36 (KHTML, like Gecko) '
+      'Version/4.0 Chrome/115.0.0.0 Mobile Safari/537.36 com.qiekj.qeuser/1.152.0';
 
   /// 读取官方页面保存的登录状态。
   ///
