@@ -41,6 +41,7 @@ class LaundryWebviewScreen extends StatefulWidget {
     this.title = '胖乖洗衣',
     this.closeWhenPath,
     this.captureToken = false,
+    this.userAgent,
   });
 
   final Uri url;
@@ -51,6 +52,9 @@ class LaundryWebviewScreen extends StatefulWidget {
 
   /// 关闭前把官方页面 localStorage 里的 `token` 存到本地，供登录态判定使用。
   final bool captureToken;
+
+  /// 自定义 UA；改写成支付宝客户端后，官方页才会把订单交给支付宝小程序收款。
+  final String? userAgent;
 
   @override
   State<LaundryWebviewScreen> createState() => _LaundryWebviewScreenState();
@@ -118,6 +122,10 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen> {
               useHybridComposition: true,
               domStorageEnabled: true,
               databaseEnabled: true,
+              // 支付会跳 `weixin://`、`alipays://`，默认设置下这类非 http(s)
+              // 导航不会回调 shouldOverrideUrlLoading，表现为点了没反应。
+              useShouldOverrideUrlLoading: true,
+              userAgent: widget.userAgent ?? '',
             ),
             onLoadStart: (controller, url) {
               if (mounted) setState(() => _loading = true);
@@ -151,9 +159,13 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen> {
               }
               // weixin://、alipays://、intent:// 等交给系统 App
               try {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
-              } catch (_) {
-                // 未安装对应 App 时保持当前页，用户可手动返回
+                final ok = await launchUrl(
+                  uri,
+                  mode: LaunchMode.externalApplication,
+                );
+                if (!ok) debugPrint('[laundry] 唤起 ${uri.scheme} 失败');
+              } catch (e) {
+                debugPrint('[laundry] 唤起 ${uri.scheme} 异常 $e');
               }
               return NavigationActionPolicy.CANCEL;
             },

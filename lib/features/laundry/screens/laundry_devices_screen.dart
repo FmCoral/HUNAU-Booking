@@ -41,8 +41,9 @@ class _LaundryDevicesScreenState extends State<LaundryDevicesScreen> {
       context,
       createSlideHorizontalRoute(
         LaundryWebviewScreen(
-          url: LaundryService.purchaseUri(machine.goodsId),
+          url: LaundryService.orderUri(machine.nqt),
           title: machine.name.isEmpty ? '洗衣机' : machine.name,
+          userAgent: LaundryService.alipayUserAgent,
         ),
       ),
     );

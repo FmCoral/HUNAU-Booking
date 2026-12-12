@@ -217,18 +217,17 @@ class LaundryService {
     }
   }
 
-  /// 选时长页地址：官方 H5 的洗衣机下单入口。
-  static Uri purchaseUri(String goodsId) {
-    return Uri.https(
-      Uri.parse(h5Base).host,
-      '/pages/newGoodsWash/newGoodsWash/newGoodsWash',
-      {'goodsId': goodsId},
-    );
-  }
-
-  /// 兜底落地页：设备类型不是洗衣机时仍走官方扫码页。
-  static Uri fallbackUri(String token) {
-    return Uri.https(Uri.parse(h5Base).host, '/skip', {'NQT': token});
+  /// 下单与支付入口：官方扫码页，付款交给支付宝小程序。
+  ///
+  /// 官方页按 UA 判断运行环境：带 `AlipayClient` 且带 `passDownload=1` 时，
+  /// 会直接跳转企鹅支付宝小程序 `pages/skipNew/skipNew`，选时长和付款都在
+  /// 支付宝内完成，WebView 捕获 `alipays://` 后交给系统唤起支付宝。
+  /// 普通浏览器打开这一页只会被引导去下载官方 App。
+  static Uri orderUri(String token) {
+    return Uri.https(Uri.parse(h5Base).host, '/skip', {
+      'NQT': token,
+      'passDownload': '1',
+    });
   }
 
   /// 官方手机号 + 验证码登录页。
@@ -238,6 +237,16 @@ class LaundryService {
   static Uri loginUri() {
     return Uri.https(Uri.parse(h5Base).host, '/login/sms');
   }
+
+  /// 支付页使用的 UA：伪装成支付宝客户端。
+  ///
+  /// 官方页面用 `getUA()` 判断运行环境：只认微信、支付宝、招行、云闪付和
+  /// 自家 App，其它环境一律只放行余额支付、并强制引导下载 App。带上
+  /// `AlipayClient` 后官方才把订单交给支付宝小程序收款。
+  static const String alipayUserAgent =
+      'Mozilla/5.0 (Linux; U; Android 12; zh-CN) AppleWebKit/537.36 (KHTML, like Gecko) '
+      'Version/4.0 Chrome/115.0.0.0 Mobile Safari/537.36 '
+      'AlipayClient/10.5.60.6000 Language/zh-Hans Region/CN';
 
   /// 读取官方页面保存的登录状态。
   ///
