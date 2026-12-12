@@ -20,6 +20,9 @@ Future<bool> openLaundryLogin(BuildContext context) async {
         url: LaundryService.loginUri(),
         title: '胖乖登录',
         closeWhenPath: '/pages/my/my',
+        // 登录态存在官方页面的 localStorage 里，必须在同一个 WebView 内取回：
+        // 换一个 WebView 实例去读会有写入时序问题，读到空值就变成「未登录」。
+        captureToken: true,
       ),
     ),
   );
@@ -37,6 +40,7 @@ class LaundryWebviewScreen extends StatefulWidget {
     required this.url,
     this.title = '胖乖洗衣',
     this.closeWhenPath,
+    this.captureToken = false,
   });
 
   final Uri url;
@@ -44,6 +48,9 @@ class LaundryWebviewScreen extends StatefulWidget {
 
   /// 页面路径命中该前缀时自动关闭，用于登录完成后回到发起页。
   final String? closeWhenPath;
+
+  /// 关闭前把官方页面 localStorage 里的 `token` 存到本地，供登录态判定使用。
+  final bool captureToken;
 
   @override
   State<LaundryWebviewScreen> createState() => _LaundryWebviewScreenState();
@@ -55,6 +62,24 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen> {
   bool _loading = true;
   double _progress = 0;
   bool _closed = false;
+
+  /// 把官方页面 localStorage 里的登录 token 取回来存下。
+  ///
+  /// 必须用做登录的这个 WebView 实例读取：另起一个 WebView 去读会早于写入
+  /// 落盘，拿到空值就变成「登录后返回仍未登录」。
+  Future<void> _captureToken() async {
+    if (!widget.captureToken) return;
+    try {
+      final value = await _webView?.evaluateJavascript(
+        source: "localStorage.getItem('token')",
+      );
+      final token = value?.toString();
+      if (token == null || token.isEmpty || token == 'null') return;
+      await LaundryService.saveToken(token);
+    } catch (_) {
+      // 读不到时保留既有缓存，由登录态探测兜底
+    }
+  }
 
   void _maybeClose(Uri? url) {
     final target = widget.closeWhenPath;
@@ -102,6 +127,13 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen> {
             },
             onLoadStop: (controller, url) {
               if (mounted) setState(() => _loading = false);
+              _captureToken();
+              _maybeClose(url);
+            },
+            // 官方页面是单页应用，登录成功多半只改路由不重新加载，
+            // 这里跟着历史变化取一次 token，避免漏掉登录态。
+            onUpdateVisitedHistory: (controller, url, isReload) {
+              _captureToken();
               _maybeClose(url);
             },
             onReceivedError: (controller, request, error) {

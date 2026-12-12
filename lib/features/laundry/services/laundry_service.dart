@@ -304,6 +304,9 @@ class LaundryService {
     }
   }
 
+  /// 登录页在自己的 WebView 里读到 token 后写入缓存。
+  static Future<void> saveToken(String token) => _saveToken(token);
+
   /// 配置页登录成功后落到「我的」页，而不是沿用上次扫码的设备页。
   ///
   /// 官方登录成功后会读缓存里的 `redirectRoute` 做跳转，扫码流程会把它

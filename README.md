@@ -2,7 +2,7 @@
 
 > 湖南农业大学校园工具。用「智慧湘农」账号登录，课表、校园卡、宿舍电费与热水、软件公告集中在一处。
 
-当前版本：**1.4.0**（build 39，arm64 `versionCode 39002`）
+当前版本：**1.4.1**（build 40，arm64 `versionCode 40002`）
 
 - 下载：<https://apk.book.hunau.fmcoral.com/latest/app-release.apk>
 - 官网：<https://book.hunau.fmcoral.com>
