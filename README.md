@@ -2,7 +2,7 @@
 
 > 湖南农业大学校园工具。用「智慧湘农」账号登录，课表、校园卡、宿舍电费与热水、软件公告集中在一处。
 
-当前版本：**1.3.4**（build 38，arm64 `versionCode 38002`）
+当前版本：**1.4.0**（build 39，arm64 `versionCode 39002`）
 
 - 下载：<https://apk.book.hunau.fmcoral.com/latest/app-release.apk>
 - 官网：<https://book.hunau.fmcoral.com>
@@ -10,19 +10,19 @@
 
 ## 界面预览
 
-| 登录 | 课表 | 我 |
-| --- | --- | --- |
+| 登录                              | 课表                                  | 我                                |
+| ------------------------------- | ----------------------------------- | -------------------------------- |
 | ![登录](docs/images/01-login.png) | ![课表](docs/images/02-timetable.png) | ![我](docs/images/03-profile.png) |
 
-| 校园卡 | 宿舍用水 | 账号 |
-| --- | --- | --- |
+| 校园卡                                    | 宿舍用水                              | 账号                                |
+| -------------------------------------- | --------------------------------- | --------------------------------- |
 | ![校园卡](docs/images/04-campus-card.png) | ![宿舍用水](docs/images/05-water.png) | ![账号](docs/images/06-account.png) |
 
-| 通用设置 | 应用通知 |
-| --- | --- |
+| 通用设置                                 | 应用通知                                     |
+| ------------------------------------ | ---------------------------------------- |
 | ![通用设置](docs/images/07-settings.png) | ![应用通知](docs/images/08-notification.png) |
 
----
+***
 
 ## 一、使用说明
 
@@ -85,33 +85,46 @@
 
 「通用设置 → 检查更新」会读取线上 `version.json`。有新版本时弹窗展示版本号与更新内容，可以选「以后再说」或直接查看并下载 APK；下载完成后跳转系统安装界面，遇到安装权限被拦截会引导去授权。
 
-### 8. 常见问题
+### 8. 胖乖洗衣
 
-| 现象 | 处理方式 |
-| --- | --- |
-| 登录失败或一直转圈 | 先确认手机网络正常、学号密码能在「智慧湘农」正常登录；校园网异常时可切换移动数据重试 |
-| 课表一直同步失败 | 确认「智慧湘农 → 教务系统」能正常进入；教务侧维护时只能等待 |
-| 校园卡余额刷新失败 | 多为会话失效，应用会自动重新授权；仍失败可退出登录后重新登录 |
-| 更新后装不上 | 部分定制系统（如 MIUI）会拦截安装，按提示到系统设置里允许「安装未知应用」 |
-| 用水记录看不到更早的记录 | 接口只提供当月数据，不是应用限制 |
+入口在「我 → 服务 → 胖乖洗衣」。洗衣、烘干与吹风由胖乖（企鹅科技）提供：
 
----
+- 未登录时点卡片直接进官方登录页，登录成功后再进扫码页；
+- 扫过一次的设备会记进「我的洗衣机」列表，之后点卡片直接进列表，点设备即可下单，不用再扫码；长按设备可移除，右上角随时补扫；
+- 扫码只用于识别设备，选时长、下单与支付都在官方页面内完成，App 不接触支付信息；
+- 登录态存在官方页面里，可在「设置 → 通用设置 → 胖乖配置」查看手机号（已脱敏）或退出登录。
+
+调试用：扫码页**长按标题「胖乖洗衣」**可以手动输入设备码（`NQT=...` 或整串链接），界面上不放按钮。
+
+排查：模块对外只暴露 [lib/features/laundry/laundry.dart](lib/features/laundry/laundry.dart) 里的卡片与配置页，内部按 `screens/`、`services/`、`widgets/` 分层；每次请求、登录态判定、历史读写都会打 `[laundry]` 前缀日志，`adb logcat -s flutter:I | grep laundry` 就能看到完整链路（含 `goods/scan/v2` 的业务码与耗时）。
+
+### 9. 常见问题
+
+| 现象           | 处理方式                                       |
+| ------------ | ------------------------------------------ |
+| 登录失败或一直转圈    | 先确认手机网络正常、学号密码能在「智慧湘农」正常登录；校园网异常时可切换移动数据重试 |
+| 课表一直同步失败     | 确认「智慧湘农 → 教务系统」能正常进入；教务侧维护时只能等待            |
+| 校园卡余额刷新失败    | 多为会话失效，应用会自动重新授权；仍失败可退出登录后重新登录             |
+| 更新后装不上       | 部分定制系统（如 MIUI）会拦截安装，按提示到系统设置里允许「安装未知应用」    |
+| 用水记录看不到更早的记录 | 接口只提供当月数据，不是应用限制                           |
+
+***
 
 ## 二、技术说明
 
 ### 1. 技术栈
 
-| 项目 | 说明 |
-| --- | --- |
-| 框架 | Flutter（Android，arm64 为主） |
-| 语言 | Dart，`sdk: ^3.12.0`；CI 使用 Flutter 3.47.7（Dart 3.13.5） |
-| 包名 | `com.fmcoral.booking` |
-| 校园协议 | `chilleast_core`（git 依赖，固定到提交 `3c1eb9e`） |
-| 网络 | `dio`，负责 Web BFF、公告、热水等请求 |
-| WebView | `flutter_inappwebview`，仅用于登录与支付承载 |
-| 存储 | `shared_preferences` |
-| 拉起 | `url_launcher`（微信支付 Deep Link、外部链接） |
-| 图标 | `tool/generate_icons.py` 生成，产物在 `assets/branding/` |
+| 项目      | 说明                                                    |
+| ------- | ----------------------------------------------------- |
+| 框架      | Flutter（Android，arm64 为主）                             |
+| 语言      | Dart，`sdk: ^3.12.0`；CI 使用 Flutter 3.47.7（Dart 3.13.5） |
+| 包名      | `com.fmcoral.booking`                                 |
+| 校园协议    | `chilleast_core`（git 依赖，固定到提交 `3c1eb9e`）              |
+| 网络      | `dio`，负责 Web BFF、公告、热水等请求                             |
+| WebView | `flutter_inappwebview`，仅用于登录与支付承载                     |
+| 存储      | `shared_preferences`                                  |
+| 拉起      | `url_launcher`（微信支付 Deep Link、外部链接）                   |
+| 图标      | `tool/generate_icons.py` 生成，产物在 `assets/branding/`    |
 
 ### 2. 认证与协议层
 
@@ -139,14 +152,14 @@ chilleast_core:
 
 ### 4. 数据与缓存
 
-| 数据 | 位置 | 说明 |
-| --- | --- | --- |
-| 登录 Cookie | `shared_preferences` | 支持静默登录，登出时清除 |
-| 课表 | `shared_preferences` | 同步前备份为 `.bak`，失败回滚 |
-| 校园卡余额 | 内存 + 本地缓存 | 首帧先显示缓存，再后台刷新 |
-| 宿舍配置与余额 | `shared_preferences` | 两个宿舍独立存档，换房间清余额 |
-| 用水记录 | 本地缓存 | 分页展示，减少重复请求 |
-| 公告已读 | `shared_preferences` | 记录最近展示日期与「不再提示」的 ID |
+| 数据        | 位置                   | 说明                  |
+| --------- | -------------------- | ------------------- |
+| 登录 Cookie | `shared_preferences` | 支持静默登录，登出时清除        |
+| 课表        | `shared_preferences` | 同步前备份为 `.bak`，失败回滚  |
+| 校园卡余额     | 内存 + 本地缓存            | 首帧先显示缓存，再后台刷新       |
+| 宿舍配置与余额   | `shared_preferences` | 两个宿舍独立存档，换房间清余额     |
+| 用水记录      | 本地缓存                 | 分页展示，减少重复请求         |
+| 公告已读      | `shared_preferences` | 记录最近展示日期与「不再提示」的 ID |
 
 ### 5. 设计规范
 
@@ -179,6 +192,7 @@ HUNAU-Booking/
 │       ├── shell/                  底部导航壳
 │       ├── timetable/              课表（模型、解析、服务、周视图）
 │       ├── profile/                我（账号、校园卡、宿舍电费、设置、关于、反馈）
+│       ├── laundry/                胖乖洗衣（screens / services / widgets，对外只暴露 laundry.dart）
 │       └── notice/                 软件公告
 ├── tool/generate_icons.py
 └── pubspec.yaml
@@ -195,28 +209,28 @@ HUNAU-Booking/
 
 `docs/release-notes/<版本>.txt` 同时是**应用内更新弹窗的文案来源**，缺失时会回退到提交正文，务必一并写好。
 
-| 线上资源 | 地址 |
-| --- | --- |
-| 版本信息 | `https://apk.book.hunau.fmcoral.com/latest/version.json` |
-| APK 下载 | `https://apk.book.hunau.fmcoral.com/latest/app-release.apk` |
-| 软件公告 | `https://apk.book.hunau.fmcoral.com/latest/announcements.json` |
-| 反馈接口 | `https://feedback.hunau.fmcoral.com/api/v1/feedback` |
+| 线上资源   | 地址                                                             |
+| ------ | -------------------------------------------------------------- |
+| 版本信息   | `https://apk.book.hunau.fmcoral.com/latest/version.json`       |
+| APK 下载 | `https://apk.book.hunau.fmcoral.com/latest/app-release.apk`    |
+| 软件公告   | `https://apk.book.hunau.fmcoral.com/latest/announcements.json` |
+| 反馈接口   | `https://feedback.hunau.fmcoral.com/api/v1/feedback`           |
 
 详细流程见 [发布与更新](docs/发布与更新.md)。
 
 ### 8. 文档索引
 
-| 文档 | 说明 |
-| --- | --- |
-| [更新日志](docs/CHANGELOG.md) | 各版本变更 |
-| [公告规则](docs/announcements.md) | 公告 JSON 字段、版本定向与上传位置 |
-| [发布与更新](docs/发布与更新.md) | R2、`version.json`、CI 流程 |
-| [液态玻璃踩坑记录](docs/液态玻璃踩坑记录.md) | 玻璃组件实现中遇到的问题与结论 |
-| [技能与参考库](docs/skills/README.md) | 外部 Skill 备份，如液态玻璃（Compose）实现参考 |
+| 文档                                               | 说明                                |
+| ------------------------------------------------ | --------------------------------- |
+| [更新日志](docs/CHANGELOG.md)                        | 各版本变更                             |
+| [公告规则](docs/announcements.md)                    | 公告 JSON 字段、版本定向与上传位置              |
+| [发布与更新](docs/发布与更新.md)                           | R2、`version.json`、CI 流程           |
+| [液态玻璃踩坑记录](docs/液态玻璃踩坑记录.md)                     | 玻璃组件实现中遇到的问题与结论                   |
+| [技能与参考库](docs/skills/README.md)                  | 外部 Skill 备份，如液态玻璃（Compose）实现参考    |
 | [液态玻璃 Skill](.trae/skills/liquid-glass/SKILL.md) | 项目内液态玻璃组件用法，实现在 `lib/core/glass/` |
 
----
+***
 
 ## 致谢
 
-- [@SoilZhu](https://github.com/SoilZhu)：提交 [PR #1](https://github.com/FmCoral/HUNAU-Booking/pull/1)，引入并维护 [chilleast_core](https://github.com/SoilZhu/chilleast_core)，把登录、校园卡、电费与课表接口从仓库里抽出去。本文档「技术说明」中认证与协议层的设计即来自这次改动。
+- [@SoilZhu](https://github.com/SoilZhu)：提交 [PR #1](https://github.com/FmCoral/HUNAU-Booking/pull/1)，引入并维护 [chilleast\_core](https://github.com/SoilZhu/chilleast_core)，把登录、校园卡、电费与课表接口从仓库里抽出去。本文档「技术说明」中认证与协议层的设计即来自这次改动。

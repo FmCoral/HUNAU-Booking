@@ -7,6 +7,7 @@ import '../../../core/utils/route_utils.dart';
 import '../../timetable/services/class_reminder_service.dart';
 import '../../timetable/services/timetable_events.dart';
 import '../../timetable/services/ydjwxt_service.dart';
+import '../../laundry/laundry.dart';
 import 'dorm_config_screen.dart';
 import 'notification_settings_screen.dart';
 
@@ -34,6 +35,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await Navigator.push(
       context,
       createSlideHorizontalRoute(const DormConfigScreen()),
+    );
+  }
+
+  Future<void> _openLaundryConfig() async {
+    await Navigator.push(
+      context,
+      createSlideHorizontalRoute(const LaundryConfigScreen()),
     );
   }
 
@@ -197,6 +205,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Expanded(
                         child: Text(
                           '宿舍配置',
+                          style: AppText.body.copyWith(color: c.text),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 22,
+                        color: c.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: AppRadius.cardAll,
+              border: Border.all(color: c.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: _openLaundryConfig,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.local_laundry_service_outlined,
+                        size: 22,
+                        color: c.info,
+                      ),
+                      const SizedBox(width: AppSpacing.lg),
+                      Expanded(
+                        child: Text(
+                          '胖乖配置',
                           style: AppText.body.copyWith(color: c.text),
                         ),
                       ),

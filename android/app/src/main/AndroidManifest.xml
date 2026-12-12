@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 重启后让系统把已排好的提醒重新排上 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 胖乖洗衣扫码（运行时申请） -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- 上课提醒要准点触发：13+ 用 USE_EXACT_ALARM 自动授予，12 用 SCHEDULE_EXACT_ALARM -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />

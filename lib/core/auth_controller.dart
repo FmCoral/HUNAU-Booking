@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:chilleast_core/chilleast_core.dart' show CampusException;
+import 'package:chilleast_core/chilleast_core.dart'
+    show CampusException, NetworkFailureException;
 import 'package:flutter/foundation.dart';
 
 import '../features/auth/models/auth_profile.dart';
@@ -23,6 +24,7 @@ class AuthController extends ChangeNotifier {
   AuthProfile? _user;
   bool _isRestoring = true;
   bool _isAuthenticating = false;
+  bool _sessionWarning = false;
   String? _errorMessage;
 
   AuthProfile? get user => _user;
@@ -30,6 +32,9 @@ class AuthController extends ChangeNotifier {
   bool get isRestoring => _isRestoring;
   bool get isAuthenticating => _isAuthenticating;
   String? get errorMessage => _errorMessage;
+
+  /// 启动静默重登被服务端拒绝：登录态可能已失效，界面上提示用户重新登录。
+  bool get sessionWarning => _sessionWarning;
 
   /// Web 恢复 BFF 会话；原生端读本地快照，先用缓存资料渲染，再静默重登刷新。
   Future<void> restoreSession() async {
@@ -58,10 +63,15 @@ class AuthController extends ChangeNotifier {
       final profile = await _native.login(saved.username, saved.password);
       _user = profile;
       _errorMessage = null;
+      _sessionWarning = false;
       notifyListeners();
       await _store.saveProfile(profile);
+    } on NetworkFailureException {
+      // 离线或服务端不可用：保持已登录状态，不打扰用户。
     } catch (_) {
-      // 网络异常或服务端短暂不可用时保持已登录状态。
+      // 服务端拒绝（密码变更、账号受限等）：保留本地资料，但提示重新登录。
+      _sessionWarning = true;
+      notifyListeners();
     }
   }
 
@@ -76,6 +86,7 @@ class AuthController extends ChangeNotifier {
           ? await _bff.login(username, password)
           : await _native.login(username, password);
       _user = profile;
+      _sessionWarning = false;
       if (!_web) {
         await _store.saveCredentials(username: username, password: password);
         // 显式登录视为账号切换：清掉上一个账号的余额与宿舍缓存，
@@ -111,6 +122,7 @@ class AuthController extends ChangeNotifier {
     electricityRevision.value++;
     _user = null;
     _errorMessage = null;
+    _sessionWarning = false;
     notifyListeners();
   }
 }

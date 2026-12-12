@@ -6,6 +6,7 @@ import '../../core/campus/campus_client.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/error_message.dart';
 import '../../core/utils/route_utils.dart';
+import '../laundry/laundry.dart';
 import 'screens/account_screen.dart';
 import 'screens/campus_card_screen.dart';
 import 'screens/dorm_recharge_screen.dart';
@@ -189,6 +190,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (AuthScope.of(context).sessionWarning) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _buildSessionWarning(context),
+            ],
             const SizedBox(height: AppSpacing.sm),
             Text(
               '余额',
@@ -205,10 +210,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             _buildWaterCard(context),
+            const SizedBox(height: AppSpacing.md),
+            const LaundryServiceCard(),
           ],
         ),
       ),
     );
+  }
+
+  /// 登录态自检失败时的提示条：数据仍用缓存展示，由用户主动决定是否重登。
+  Widget _buildSessionWarning(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.sm,
+        AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: c.warning.withValues(alpha: 0.12),
+        borderRadius: AppRadius.cardAll,
+        border: Border.all(color: c.warning.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, size: 20, color: c.warning),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              '登录状态可能已失效，部分数据可能无法刷新',
+              style: AppText.caption.copyWith(color: c.text, height: 1.4),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _relogin(context),
+            style: TextButton.styleFrom(foregroundColor: c.warning),
+            child: const Text('重新登录'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _relogin(BuildContext context) async {
+    final auth = AuthScope.of(context);
+    await auth.logout();
+    if (!context.mounted) return;
+    // 退出后清掉已打开的页面，回到登录首页。
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Widget _buildBalanceCard(BuildContext context) {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/auth_scope.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../services/class_reminder_service.dart';
 import '../services/timetable_events.dart';
 import '../services/timetable_storage.dart';
 import '../services/ydjwxt_service.dart';
@@ -86,6 +87,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
       );
       timetableRevision.value++;
       await _loadLocal();
+      // 课表变了，课前提醒跟着重排。
+      await ClassReminderService.syncClassReminders();
     } catch (_) {
       if (!mounted) return;
       // 失败信息由空状态文案承载，不再额外弹 SnackBar 重复提示。
