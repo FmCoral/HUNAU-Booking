@@ -117,6 +117,12 @@ class LaundryHistory {
     await _save(machines.where((m) => m.goodsId != goodsId).toList());
   }
 
+  /// 清空全部历史，退出账号时调用。
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
+
   static Future<void> _save(List<LaundryMachine> machines) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(

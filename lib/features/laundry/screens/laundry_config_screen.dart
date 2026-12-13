@@ -38,9 +38,15 @@ class _LaundryConfigScreenState extends State<LaundryConfigScreen> {
 
   Future<void> _openLogin() async {
     // 账号入口只关心「登录」，登录后落到「我的」页并直接返回本页，
-    // 不沿用上次扫码留下的设备页。
-    await openLaundryLogin(context);
-    if (mounted) await _load();
+    // 不沿用上次扫码留下的设备页，也不继续跳扫码。
+    final loggedIn = await openLaundryLogin(context);
+    if (!mounted) return;
+    await _load();
+    if (loggedIn && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('登录成功')));
+    }
   }
 
   Future<void> _clearLogin() async {
@@ -48,7 +54,7 @@ class _LaundryConfigScreenState extends State<LaundryConfigScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('退出登录'),
-        content: const Text('将清除胖乖保存的登录信息，下次使用需要重新登录。'),
+        content: const Text('将清除胖乖保存的登录信息与「我的洗衣机」使用记录，下次使用需要重新登录。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),

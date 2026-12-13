@@ -44,6 +44,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
   String _currentVersion = '';
   String _error = '';
 
+  /// 状态提示与按钮在页面里整体略偏上，视觉重心更接近屏幕中部。
+  static const Alignment _bodyAlignment = Alignment(0, -0.16);
+
   @override
   void initState() {
     super.initState();
@@ -124,7 +127,8 @@ class _UpdateScreenState extends State<UpdateScreen> {
   }
 
   Widget _buildChecking() {
-    return Center(
+    return Align(
+      alignment: _bodyAlignment,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -150,7 +154,8 @@ class _UpdateScreenState extends State<UpdateScreen> {
     String? caption,
   }) {
     final colors = context.colors;
-    return Center(
+    return Align(
+      alignment: _bodyAlignment,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
         child: Column(

@@ -171,6 +171,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        // 顶部没有标题，只放设置按钮，压缩高度让余额更靠近屏幕顶端。
+        toolbarHeight: 44,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.sm),
@@ -193,8 +195,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             if (AuthScope.of(context).sessionWarning) ...[
               const SizedBox(height: AppSpacing.sm),
               _buildSessionWarning(context),
-            ],
-            const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.md),
+            ] else
+              const SizedBox(height: AppSpacing.xs),
             Text(
               '余额',
               style: AppText.sectionTitle.copyWith(color: context.colors.text),

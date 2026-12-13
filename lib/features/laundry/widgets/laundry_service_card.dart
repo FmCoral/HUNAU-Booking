@@ -32,7 +32,15 @@ class _LaundryServiceCardState extends State<LaundryServiceCard> {
   @override
   void initState() {
     super.initState();
+    // 在设置页登录/退出后回到本页，卡片要立刻反映最新登录态。
+    LaundryService.accountRevision.addListener(_sync);
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+  }
+
+  @override
+  void dispose() {
+    LaundryService.accountRevision.removeListener(_sync);
+    super.dispose();
   }
 
   Future<void> _sync() async {
@@ -62,6 +70,10 @@ class _LaundryServiceCardState extends State<LaundryServiceCard> {
           _loggedIn = true;
           _expired = false;
         });
+        // 登录页已自动关闭，提示后直接继续下一步（首次使用即进入扫码页）。
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('登录成功')));
       }
     }
 
@@ -130,13 +142,13 @@ class _LaundryServiceCardState extends State<LaundryServiceCard> {
                         overflow: TextOverflow.ellipsis,
                         style: AppText.caption.copyWith(color: c.textMuted),
                       ),
-                      // 已登录后不再提示配置入口的位置，避免卡片信息冗余。
+                      // 未登录时只给配置入口路径，和「宿舍电费」卡片保持一致。
                       if (!_loggedIn) ...[
                         const SizedBox(height: 2),
                         Text(
                           _expired
                               ? '登录已失效 · 点击重新登录'
-                              : '未登录 · 设置 · 通用设置 · 胖乖配置',
+                              : '设置 · 通用设置 · 胖乖配置',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.caption.copyWith(

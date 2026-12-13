@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/utils/app_logger.dart';
+import 'laundry_history.dart';
 
 /// 扫码得到的设备信息。
 class LaundryDevice {
@@ -387,13 +389,20 @@ class LaundryService {
     return token == null || token.isEmpty ? null : token;
   }
 
+  /// 登录态变更通知：token 写入或清除时自增，入口卡片据此刷新。
+  static final ValueNotifier<int> accountRevision = ValueNotifier<int>(0);
+
   static Future<void> _saveToken(String? token) async {
     final prefs = await SharedPreferences.getInstance();
+    final previous = prefs.getString(_tokenKey);
     if (token == null || token.isEmpty) {
+      if (previous == null) return;
       await prefs.remove(_tokenKey);
     } else {
+      if (previous == token) return;
       await prefs.setString(_tokenKey, token);
     }
+    accountRevision.value++;
   }
 
   /// 登录页在自己的 WebView 里读到 token 后写入缓存。
@@ -401,10 +410,11 @@ class LaundryService {
 
   /// 配置页登录成功后落到「我的」页，而不是沿用上次扫码的设备页。
   ///
-  /// 官方登录成功后会读缓存里的 `redirectRoute` 做跳转，扫码流程会把它
-  /// 写成具体设备页，所以从账号入口登录前先把它重置掉。
+  /// 同时清掉页面里遗留的登录 token：否则上次留下的 token 会被当成
+  /// 本次登录结果保存下来，出现「未登录却显示某个账号」的情况。
   static Future<void> resetLoginRedirect() async {
     await _evalOnH5(
+      "localStorage.removeItem('token');"
       "localStorage.setItem('redirectRoute','/pages/my/my')",
     );
   }
@@ -449,10 +459,12 @@ class LaundryService {
     return token;
   }
 
-  /// 清除官方页面留下的登录状态（Cookie 与 localStorage）。
+  /// 清除官方页面留下的登录状态（Cookie 与 localStorage），
+  /// 同时清空本地「我的洗衣机」历史，避免换账号后看到别人的设备。
   static Future<void> clearLogin() async {
     await CookieManager.instance().deleteAllCookies();
     await WebStorageManager.instance().deleteAllData();
     await _saveToken(null);
+    await LaundryHistory.clear();
   }
 }

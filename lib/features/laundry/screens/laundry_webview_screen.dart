@@ -109,16 +109,37 @@ const String _payBridgeScript = r'''
 })();
 ''';
 
+/// 登录页专用：官方登录成功后会把 token 写进 localStorage。
+///
+/// 登录页是单页应用，跳转走 `history.replaceState`，WebView 的 URL 回调
+/// 不一定触发，所以用「token 被写入」这个信号通知 Flutter 关闭登录页。
+const String _loginHookScript = r'''
+(function () {
+  if (window.__laundryLoginHook) return;
+  window.__laundryLoginHook = true;
+  var initial = '';
+  try { initial = localStorage.getItem('token') || ''; } catch (e) {}
+  var rawSet = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    rawSet.apply(this, arguments);
+    if (key !== 'token' || !value || value === initial) return;
+    try {
+      window.flutter_inappwebview.callHandler('laundryLoginDone', String(value));
+    } catch (e) {}
+  };
+})();
+''';
+
 /// 打开胖乖官方登录页，返回是否已登录。
 ///
-/// 登录成功后会落到官方「我的」页并自动关闭，`redirectRoute` 也会先重置，
-/// 避免把上次扫码的设备页当成登录后的落地页。
+/// 登录成功后立即关闭登录页并回到发起页，用户不用再手动返回；
+/// `redirectRoute` 也会先重置，避免把上次扫码的设备页当成登录后的落地页。
 Future<bool> openLaundryLogin(BuildContext context) async {
   await LaundryService.resetLoginRedirect();
   if (!context.mounted) return false;
-  await Navigator.push(
+  final closedByLogin = await Navigator.push<bool>(
     context,
-    createSlideHorizontalRoute(
+    createSlideHorizontalRoute<bool>(
       LaundryWebviewScreen(
         url: LaundryService.loginUri(),
         title: '胖乖登录',
@@ -130,7 +151,7 @@ Future<bool> openLaundryLogin(BuildContext context) async {
     ),
   );
   final account = await LaundryService.fetchAccount();
-  return account.loggedIn;
+  return closedByLogin == true || account.loggedIn;
 }
 
 /// 胖乖洗衣页面承载：打开官方选时长 / 下单页面。
@@ -177,6 +198,9 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen>
   /// 已跳到支付宝付款，回到本 App 时刷新页面看订单状态。
   bool _waitingPayReturn = false;
 
+  /// 登录页已经处理过成功信号，避免重复关闭。
+  bool _loginHandled = false;
+
   @override
   void initState() {
     super.initState();
@@ -201,6 +225,16 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+  /// 登录成功：存下 token 并关闭登录页，调用方据此直接进入扫码页。
+  Future<void> _finishLogin(String? token) async {
+    if (_loginHandled || !widget.captureToken) return;
+    _loginHandled = true;
+    if (token != null && token.isNotEmpty) {
+      await LaundryService.saveToken(token);
+    }
+    if (mounted) Navigator.maybePop(context, true);
   }
 
   /// 官方页面要付款时调用：把订单交给支付宝小程序付款页。
@@ -267,7 +301,7 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen>
 
   void _maybeClose(Uri? url) {
     final target = widget.closeWhenPath;
-    if (_closed || target == null || url == null) return;
+    if (_closed || _loginHandled || target == null || url == null) return;
     if (!url.toString().contains(target)) return;
     _closed = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -306,12 +340,28 @@ class _LaundryWebviewScreenState extends State<LaundryWebviewScreen>
                   return null;
                 },
               );
+              if (widget.captureToken) {
+                controller.addJavaScriptHandler(
+                  handlerName: 'laundryLoginDone',
+                  callback: (args) {
+                    _finishLogin(
+                      args.isEmpty ? null : args.first?.toString(),
+                    );
+                    return null;
+                  },
+                );
+              }
             },
             initialUserScripts: UnmodifiableListView([
               UserScript(
                 source: _payBridgeScript,
                 injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
               ),
+              if (widget.captureToken)
+                UserScript(
+                  source: _loginHookScript,
+                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                ),
             ]),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,

@@ -51,6 +51,8 @@ class _LaundryScanScreenState extends State<LaundryScanScreen> {
       _handled = true;
       _querying = true;
     });
+    // 扫描页会留在导航栈里，不主动停相机会让相机和闪光灯一直开着。
+    await _stopScanner();
     try {
       final device = await LaundryService.scanDevice(token);
       if (!mounted) return;
@@ -98,7 +100,22 @@ class _LaundryScanScreenState extends State<LaundryScanScreen> {
           _handled = false;
           _querying = false;
         });
+        try {
+          await _controller.start();
+        } catch (_) {
+          // 相机不可用时保持页面可用，用户可手动返回重进
+        }
       }
+    }
+  }
+
+  /// 停掉相机：stop 会同时把手电筒状态置为关闭。
+  Future<void> _stopScanner() async {
+    if (mounted) setState(() => _torchOn = false);
+    try {
+      await _controller.stop();
+    } catch (_) {
+      // 相机已停止或不可用时忽略
     }
   }
 
