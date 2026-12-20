@@ -25,6 +25,7 @@ class AuthController extends ChangeNotifier {
   bool _isRestoring = true;
   bool _isAuthenticating = false;
   bool _sessionWarning = false;
+  bool _sessionReady = false;
   String? _errorMessage;
 
   AuthProfile? get user => _user;
@@ -32,6 +33,12 @@ class AuthController extends ChangeNotifier {
   bool get isRestoring => _isRestoring;
   bool get isAuthenticating => _isAuthenticating;
   String? get errorMessage => _errorMessage;
+
+  /// 校园会话是否已建立（静默重登完成）。
+  ///
+  /// 冷启动时本地虽有登录凭据，但 Cookie 要等重登写完才能请求业务接口，
+  /// 启动预热数据必须等这里为 true。
+  bool get sessionReady => _sessionReady;
 
   /// 启动静默重登被服务端拒绝：登录态可能已失效，界面上提示用户重新登录。
   bool get sessionWarning => _sessionWarning;
@@ -41,6 +48,7 @@ class AuthController extends ChangeNotifier {
     if (_web) {
       _user = await _bff.restore();
       _isRestoring = false;
+      _sessionReady = true;
       notifyListeners();
       return;
     }
@@ -64,6 +72,7 @@ class AuthController extends ChangeNotifier {
       _user = profile;
       _errorMessage = null;
       _sessionWarning = false;
+      _sessionReady = true;
       notifyListeners();
       await _store.saveProfile(profile);
     } on NetworkFailureException {
@@ -87,6 +96,7 @@ class AuthController extends ChangeNotifier {
           : await _native.login(username, password);
       _user = profile;
       _sessionWarning = false;
+      _sessionReady = true;
       if (!_web) {
         await _store.saveCredentials(username: username, password: password);
         // 显式登录视为账号切换：清掉上一个账号的余额与宿舍缓存，
@@ -123,6 +133,7 @@ class AuthController extends ChangeNotifier {
     _user = null;
     _errorMessage = null;
     _sessionWarning = false;
+    _sessionReady = false;
     notifyListeners();
   }
 }

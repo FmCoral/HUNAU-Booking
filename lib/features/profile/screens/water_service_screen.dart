@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/campus/campus_client.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/app_logger.dart';
 import '../../../core/utils/error_message.dart';
+import '../../../core/utils/route_utils.dart';
+import '../services/water_reminder_service.dart';
 import '../services/water_service.dart';
+import 'campus_card_screen.dart';
 
 enum _WaterStage { idle, using, ended }
 
@@ -79,7 +83,62 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
     if (_busy) return;
 
     _focus.unfocus();
+    // 用水提醒开启且余额不足时先提醒充值，本次不再开阀。
+    if (await _warnIfBalanceLow()) return;
     await _start(code);
+  }
+
+  /// 返回 true 表示已提醒用户充值，调用方不应继续开阀。
+  Future<bool> _warnIfBalanceLow() async {
+    if (!await WaterReminderService.isEnabled()) return false;
+    final balance = await _currentBalance();
+    if (balance == null || balance >= WaterReminderService.threshold) {
+      return false;
+    }
+    if (!mounted) return true;
+
+    final goRecharge = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('余额不足'),
+        content: Text(
+          '校园卡余额 ¥${balance.toStringAsFixed(2)}，'
+          '低于 ${WaterReminderService.threshold.toStringAsFixed(0)} 元，是否先充值？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('去充值'),
+          ),
+        ],
+      ),
+    );
+
+    if (goRecharge == true && mounted) {
+      await Navigator.push(
+        context,
+        createSlideHorizontalRoute(const CampusCardScreen()),
+      );
+    }
+    return true;
+  }
+
+  /// 读取当前校园卡余额；查不到返回 null，不阻断正常用水。
+  Future<double?> _currentBalance() async {
+    try {
+      final cached = await CampusClient.api.campusCard.getStoredCardInfo();
+      if (cached != null) return double.tryParse(cached.balance);
+      final info = await CampusClient.api.campusCard.fetchRechargeInfo(
+        forceRefresh: true,
+      );
+      return double.tryParse(info.balance);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _start(String code) async {

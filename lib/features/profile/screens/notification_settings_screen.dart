@@ -4,6 +4,7 @@ import '../../../core/services/local_notification_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../timetable/services/class_reminder_service.dart';
 import '../services/balance_reminder_service.dart';
+import '../services/water_reminder_service.dart';
 
 /// 应用通知：本地通知开关，默认全部关闭。
 class NotificationSettingsScreen extends StatefulWidget {
@@ -18,6 +19,7 @@ class _NotificationSettingsScreenState
     extends State<NotificationSettingsScreen> {
   bool _classReminder = false;
   bool _balanceReminder = false;
+  bool _waterReminder = false;
 
   @override
   void initState() {
@@ -28,10 +30,12 @@ class _NotificationSettingsScreenState
   Future<void> _load() async {
     final classEnabled = await ClassReminderService.isEnabled();
     final balanceEnabled = await BalanceReminderService.isEnabled();
+    final waterEnabled = await WaterReminderService.isEnabled();
     if (!mounted) return;
     setState(() {
       _classReminder = classEnabled;
       _balanceReminder = balanceEnabled;
+      _waterReminder = waterEnabled;
     });
   }
 
@@ -64,6 +68,19 @@ class _NotificationSettingsScreenState
 
     // 刚打开就查一次，余额已经不足时立刻给提示。
     if (value) await BalanceReminderService.check();
+  }
+
+  /// 用水提醒不发通知，只是开阀前查余额，不需要通知权限。
+  Future<void> _toggleWaterReminder(bool value) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await WaterReminderService.setEnabled(value);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('设置失败，请稍后重试')));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _waterReminder = value);
   }
 
   Future<bool> _ensurePermission(ScaffoldMessengerState messenger) async {
@@ -115,6 +132,14 @@ class _NotificationSettingsScreenState
                   subtitle: '账户余额低于 5 元时提示，每 8 小时最多一次',
                   value: _balanceReminder,
                   onChanged: _toggleBalanceReminder,
+                ),
+                Divider(height: 1, thickness: 1, color: c.border),
+                _NotificationSwitchRow(
+                  icon: Icons.water_drop_outlined,
+                  title: '用水提醒',
+                  subtitle: '开始用水前检查余额，低于 3 元时提醒充值',
+                  value: _waterReminder,
+                  onChanged: _toggleWaterReminder,
                 ),
               ],
             ),

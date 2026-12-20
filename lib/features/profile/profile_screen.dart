@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:chilleast_core/chilleast_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/auth_scope.dart';
@@ -15,17 +18,33 @@ import 'screens/water_service_screen.dart';
 /// 「我」页：顶部展示校园卡余额，其余留白；
 /// 账号信息与设置在右上角设置入口内。
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.visibleSignal});
+
+  /// 每次切到本页时自增，用于重新拉取余额。
+  ///
+  /// 本页常驻在 PageView 里，切回来不会重建，只能靠外部信号触发刷新。
+  final ValueListenable<int>? visibleSignal;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with WidgetsBindingObserver {
   CampusCardInfo? _info;
   bool _loading = false;
   bool _retried = false;
   String? _error;
+
+  /// 自动刷新的节流时间，避免启动、切页、回前台同时触发多次请求。
+  DateTime? _lastAutoRefreshAt;
+
+  /// 进入页面时会话还没就绪，等就绪后再补刷一次。
+  bool _refreshAfterSessionReady = false;
+  bool _sessionRefreshDone = false;
+
+  /// 请求进行中又收到刷新请求时，排队等这次结束后再刷。
+  bool _pendingRefresh = false;
 
   final List<SavedElectricityRoom?> _dorms = [null, null];
   final List<ElectricityBalance?> _eleBalances = [null, null];
@@ -34,6 +53,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.visibleSignal?.addListener(_handleVisible);
     electricityRevision.addListener(_loadElectricity);
     // 首帧后加载：先展示缓存，再静默刷新。
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
@@ -41,8 +62,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    widget.visibleSignal?.removeListener(_handleVisible);
+    WidgetsBinding.instance.removeObserver(this);
     electricityRevision.removeListener(_loadElectricity);
     super.dispose();
+  }
+
+  /// 切回「我」页时刷新。
+  void _handleVisible() {
+    if (mounted) _autoRefresh();
+  }
+
+  /// 从后台切回前台时刷新，支付完回到 App 也能立刻看到新余额。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _autoRefresh();
+  }
+
+  /// 会话就绪信号：冷启动时进入本页会先展示缓存，等静默重登完成再补刷，
+  /// 否则这一次请求会授权失败、界面停在旧余额上。
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = AuthScope.of(context);
+    if (!auth.isAuthenticated) {
+      // 退出登录后重置，重新登录还能再触发一次补刷。
+      _sessionRefreshDone = false;
+      _refreshAfterSessionReady = false;
+      return;
+    }
+    if (_sessionRefreshDone || !auth.sessionReady) return;
+    _sessionRefreshDone = true;
+    if (_refreshAfterSessionReady) {
+      _refreshAfterSessionReady = false;
+      _autoRefresh(force: true);
+    }
+  }
+
+  /// 刷新余额与电费；3 秒内重复触发只算一次，[force] 用于补刷时绕过节流。
+  Future<void> _autoRefresh({bool force = false}) async {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final last = _lastAutoRefreshAt;
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 3)) {
+      return;
+    }
+    _lastAutoRefreshAt = now;
+    if (!AuthScope.of(context).isAuthenticated) return;
+    await _loadElectricity();
+    if (!mounted) return;
+    await _refresh();
   }
 
   Future<void> _bootstrap() async {
@@ -53,12 +124,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     await _loadElectricity();
     if (!mounted) return;
-    if (!AuthScope.of(context).isAuthenticated) return;
+    final auth = AuthScope.of(context);
+    if (!auth.isAuthenticated) return;
+    if (!auth.sessionReady) {
+      // 静默重登还没完成，现在请求必然授权失败，等就绪信号再补刷。
+      _refreshAfterSessionReady = true;
+      return;
+    }
     await _refresh();
   }
 
   Future<void> _refresh() async {
-    if (_loading) return;
+    if (_loading) {
+      // 已有请求在飞，等它结束后补一次，避免会话刚就绪时丢掉刷新。
+      _pendingRefresh = true;
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -85,6 +166,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         setState(() => _loading = false);
       }
+      if (_pendingRefresh) {
+        _pendingRefresh = false;
+        if (mounted) unawaited(_refresh());
+      }
     }
   }
 
@@ -92,6 +177,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await Navigator.push(
       context,
       createSlideHorizontalRoute(const CampusCardScreen()),
+    );
+    if (mounted) await _refresh();
+  }
+
+  /// 用水服务会消耗余额，返回后直接刷新一次，不走 3 秒节流。
+  Future<void> _openWaterService() async {
+    await Navigator.push(
+      context,
+      createSlideHorizontalRoute(const WaterServiceScreen()),
     );
     if (mounted) await _refresh();
   }
@@ -459,10 +553,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         borderRadius: AppRadius.cardAll,
         child: InkWell(
           borderRadius: AppRadius.cardAll,
-          onTap: () => Navigator.push(
-            context,
-            createSlideHorizontalRoute(const WaterServiceScreen()),
-          ),
+          onTap: _openWaterService,
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.lg,
