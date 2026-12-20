@@ -83,12 +83,12 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
     if (_busy) return;
 
     _focus.unfocus();
-    // 用水提醒开启且余额不足时先提醒充值，本次不再开阀。
+    // 用水提醒开启且余额不足时先提醒充值，用户可继续开阀或先去充值。
     if (await _warnIfBalanceLow()) return;
     await _start(code);
   }
 
-  /// 返回 true 表示已提醒用户充值，调用方不应继续开阀。
+  /// 返回 true 表示用户选择先充值，调用方不应继续开阀。
   Future<bool> _warnIfBalanceLow() async {
     if (!await WaterReminderService.isEnabled()) return false;
     final balance = await _currentBalance();
@@ -106,9 +106,10 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
           '低于 ${WaterReminderService.threshold.toStringAsFixed(0)} 元，是否先充值？',
         ),
         actions: [
+          // 仍然继续开阀，只是提醒一下余额。
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: const Text('继续开阀'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -118,13 +119,18 @@ class _WaterServiceScreenState extends State<WaterServiceScreen> {
       ),
     );
 
-    if (goRecharge == true && mounted) {
-      await Navigator.push(
-        context,
-        createSlideHorizontalRoute(const CampusCardScreen()),
-      );
+    // 点「去充值」跳校园卡页，本次不再开阀。
+    if (goRecharge == true) {
+      if (mounted) {
+        await Navigator.push(
+          context,
+          createSlideHorizontalRoute(const CampusCardScreen()),
+        );
+      }
+      return true;
     }
-    return true;
+    // 点「继续开阀」或点弹窗外部关闭：按用户意愿继续开阀。
+    return false;
   }
 
   /// 读取当前校园卡余额；查不到返回 null，不阻断正常用水。
